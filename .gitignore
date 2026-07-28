@@ -33,6 +33,12 @@ runtime_data/
 *.npz
 camera_calibration.npz
 
+# Large media — attach recordings to posts directly, don't bloat the repo
+*.mp4
+*.mov
+*.avi
+*.mkv
+
 # IDE / editor
 .idea/
 .vscode/

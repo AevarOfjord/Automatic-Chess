@@ -4,6 +4,10 @@ Software-first build for two opposing planar 3R chess robots (MG995-class 180° 
 
 Repository: [AevarOfjord/Automatic-Chess](https://github.com/AevarOfjord/Automatic-Chess) · License: [MIT](LICENSE)
 
+![Visual simulator: top-down twin of the table, board, dead-piece racks, and both 3R arms](Images/simulator.png)
+
+*The visual simulator (`python -m chess_robot visual`): a digital twin of the table, board, dead-piece racks, and both arms, with live planned-path overlays.*
+
 The physical board model is **640 × 400 mm**: 50 mm piece cells plus **20 mm** empty gaps between racks and the board.
 
 | Region | Piece columns | Labels / size |

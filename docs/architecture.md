@@ -6,7 +6,7 @@
 |-------|----------------|
 | PC (`chess_robot`) | Chess rules, physical token identity, move decomposition, IK, puck paths, camera occupancy check, recovery policy |
 | ESP32 gateway | USB newline JSON ↔ ESP-NOW routing |
-| ESP32 arms | Homing, trajectory execution, magnet + pickup sensor |
+| ESP32 arms | Servo motion (move-to-home, trajectories), magnet + pickup sensor |
 
 The PC never trusts the arms for chess correctness. Arms report motion completion and basic telemetry only.
 
@@ -39,7 +39,7 @@ commit board + inventory
 2. **Dead racks are ordered.** Captures fill `W1…` / `B1…` deterministically.
 3. **Serialized workspace.** Only one arm works the table; the other is parked.
 3b. **No knight jumps.** Fixed-height magnets slide in XY only; if a legal chess move has no collision-free corridor, the game layer skips it and tries another legal move (same as the visual twin).
-4. **Wire budget.** JSON commands ≤ 240 bytes (ESP-NOW), trajectories chunked in 4 waypoints.
+4. **Wire budget.** JSON commands ≤ 240 bytes (ESP-NOW), trajectories chunked in 3 waypoints.
 5. **Vision is occupancy-only.** Identity recovery is operator + inventory, not CV class labels.
 
 ## Module map
