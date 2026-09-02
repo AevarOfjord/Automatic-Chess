@@ -209,6 +209,44 @@ class BringUpPrimitiveTests(unittest.TestCase):
             self.assertTrue(hardware.parked[ArmId.BLACK])
 
 
+class StrictMockPathTests(unittest.TestCase):
+    def test_mock_faults_when_no_xy_corridor_unless_force_path(self) -> None:
+        from unittest.mock import patch
+
+        from chess_robot.trajectory import TrajectoryPlanningError
+
+        inventory = PhysicalInventory()
+        token = inventory.token_at("board:e2")
+        assert token is not None
+
+        def boom(*_args, **_kwargs):
+            raise TrajectoryPlanningError("no collision-free puck path found")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = RobotConfig(journal_path=Path(tmp) / "j.jsonl")
+            strict = DualArmHardware(config=config, use_mock=True, allow_force_path=False)
+            with patch.object(strict.trajectory_planner, "plan_transfer_with_detours", boom):
+                with self.assertRaises(MotionFault):
+                    strict.transfer(
+                        ArmId.WHITE,
+                        "board:e2",
+                        "board:e4",
+                        inventory=inventory,
+                        token_id=token.token_id,
+                    )
+
+            forced = DualArmHardware(config=config, use_mock=True, allow_force_path=True)
+            with patch.object(forced.trajectory_planner, "plan_transfer_with_detours", boom):
+                forced.transfer(
+                    ArmId.WHITE,
+                    "board:e2",
+                    "board:e4",
+                    inventory=inventory,
+                    token_id=token.token_id,
+                )
+            self.assertTrue(forced.parked[ArmId.WHITE])
+
+
 class GameFaultTests(unittest.TestCase):
     def test_vision_mismatch_faults_system(self) -> None:
         import chess

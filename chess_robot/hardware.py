@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import math
 import threading
 
 from .config import ArmId, RobotConfig
@@ -20,13 +19,14 @@ class MotionFault(RuntimeError):
 
 
 class DualArmHardware:
-    """Collision-serialized PC motion controller for both SCARA mechanisms."""
+    """Collision-serialized PC motion controller for both planar 3R mechanisms."""
 
     def __init__(
         self,
         config: RobotConfig | None = None,
         transport: GatewayTransport | None = None,
         use_mock: bool = True,
+        allow_force_path: bool = False,
     ) -> None:
         self.config = config or RobotConfig()
         self.layout = BoardLayout(self.config)
@@ -35,6 +35,7 @@ class DualArmHardware:
             if use_mock
             else SerialGatewayTransport(self.config.serial_port, self.config.serial_baudrate)
         )
+        self.allow_force_path = allow_force_path
         self.journal = CommandJournal(self.config.journal_path)
         self.workspace_lock = threading.Lock()
         self.last_pose: dict[ArmId, JointPose | None] = {ArmId.WHITE: None, ArmId.BLACK: None}
@@ -125,67 +126,21 @@ class DualArmHardware:
         if inventory is None or token_id is None:
             return [self.layout.location(source), self.layout.location(destination)]
         try:
-            return self.trajectory_planner.plan_transfer(
+            return self.trajectory_planner.plan_transfer_with_detours(
                 inventory, token_id, source, destination
             ).points
         except TrajectoryPlanningError as direct_error:
-            # Crowded resets: try free intermediates (buffers, empty dead slots,
-            # a few empty board squares) as detours.
-            intermediates: list[str] = []
-            for candidate_arm in (arm, arm.opposite):
-                buffer = f"buffer:{candidate_arm.value}"
-                if buffer not in {source, destination} and inventory.token_at(buffer) is None:
-                    intermediates.append(buffer)
-            for candidate_arm in ArmId:
-                try:
-                    empty_dead = inventory.first_empty_dead_slot(candidate_arm)
-                except RuntimeError:
-                    continue
-                if empty_dead not in {source, destination}:
-                    intermediates.append(empty_dead)
-            # Sample empty play-area squares as holding points (a1, d4, e5, h8, …).
-            for square_name in (
-                "d4",
-                "e5",
-                "d5",
-                "e4",
-                "a1",
-                "h1",
-                "a8",
-                "h8",
-                "c3",
-                "f6",
-            ):
-                loc = f"board:{square_name}"
-                if loc not in {source, destination} and inventory.token_at(loc) is None:
-                    intermediates.append(loc)
-            last_error: Exception = direct_error
-            for mid_name in intermediates:
-                try:
-                    leg1 = self.trajectory_planner.plan_transfer(
-                        inventory, token_id, source, mid_name
-                    ).points
-                    mid_state = inventory.clone()
-                    mid_state.move(token_id, mid_name)
-                    leg2 = self.trajectory_planner.plan_transfer(
-                        mid_state, token_id, mid_name, destination
-                    ).points
-                    return leg1 + leg2[1:]
-                except TrajectoryPlanningError as exc:
-                    last_error = exc
-                    continue
-            # Mock stack: still complete the magnet sequence so full-game loops can
-            # validate chess/reset logic when XY corridors are blocked. Real serial
-            # hardware keeps the hard fault.
-            if isinstance(self.transport, MockGatewayTransport):
+            # Optional chess-logic mode only. Mock and real hardware otherwise
+            # fail the same way: no collision-free planar corridor means fault.
+            if self.allow_force_path:
                 log.warning(
-                    "mock force-path %s -> %s (no clear corridor; %s)",
+                    "force-path %s -> %s (no clear XY corridor; %s)",
                     source,
                     destination,
-                    last_error,
+                    direct_error,
                 )
                 return [self.layout.location(source), self.layout.location(destination)]
-            raise last_error from direct_error
+            raise direct_error
 
     def home(self, arm: ArmId) -> None:
         self._send(ArmCommand(arm, Action.HOME))

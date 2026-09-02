@@ -1,4 +1,4 @@
-"""PC-side control stack for the dual-SCARA chess robot."""
+"""PC-side control stack for the dual planar-3R chess robot."""
 
 from .config import ArmId, RobotConfig
 from .game import GameManager

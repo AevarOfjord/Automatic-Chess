@@ -1,7 +1,7 @@
 # Wiring diagram
 
-Pin numbers match the defaults in `firmware/esp32_arm_receiver.ino` and
-`firmware/esp32_gateway.ino`. Change the sketch constants if you reassign pins.
+Pin numbers match the defaults in `firmware/esp32_arm_receiver/` and
+`firmware/esp32_gateway/`. Change the sketch constants if you reassign pins.
 
 ---
 
@@ -78,7 +78,7 @@ No joint I/O — only USB and Wi‑Fi (ESP-NOW).
 ```
   PC USB  ──►  ESP32 USB (or UART0 if using external USB-serial)
 
-  Sketch: firmware/esp32_gateway.ino
+  Sketch: firmware/esp32_gateway/esp32_gateway.ino
   Serial.begin(115200)
 
   Peers (edit before flash):
@@ -95,7 +95,7 @@ No joint I/O — only USB and Wi‑Fi (ESP-NOW).
 
 ## 4. Arm ESP32 pin map (WHITE and BLACK identical)
 
-Flash `firmware/esp32_arm_receiver.ino` twice:
+Flash `firmware/esp32_arm_receiver/` twice:
 
 1. `#define ARM_ID "WHITE"` + set `GATEWAY_MAC[]`
 2. `#define ARM_ID "BLACK"` + same `GATEWAY_MAC[]`
@@ -112,6 +112,7 @@ Absolute-position servos: **one PWM signal per joint, no DIR / ENABLE / home swi
 | **E-STOP** | **32** | IN pull-up | E-stop NC → GND when pressed (fault) |
 | **PICKUP sensor** | **33** | IN pull-up | Sensor → GND when piece detected |
 | **MAGNET** | **23** | OUT | Magnet driver input (HIGH = on) |
+| **SERVO_ENABLE** | **27** | OUT | MOSFET/relay for 5–6 V servo rail (HIGH = on). LOW on power-up, e-stop, STOP, and fault. |
 | **GND** | GND | — | Common with servos, supplies, switches |
 | **3V3 / 5V** | — | — | Logic only; not servo power |
 
@@ -140,8 +141,9 @@ commanded angle matches the true mechanical angle.
         └── switch/sensor ──► GND   (closed = LOW = asserted)
 
    Sketch logic:
-     ESTOP : LOW → enter FAULT ("emergency stop")
+     ESTOP : LOW → enter FAULT ("emergency stop"), magnet OFF, servo rail OFF
      PICKUP: LOW → telemetry pickup=true after magnet settle
+     SERVO_ENABLE 27 HIGH → servo PSU rail on (only after HOME)
 ```
 
 ### Electromagnet
@@ -181,6 +183,7 @@ commanded angle matches the true mechanical angle.
          32 ────────┼─► E-stop                             │
          33 ────────┼─► Pickup sensor                      │
          23 ────────┼─► Magnet driver                      │
+         27 ────────┼─► Servo-rail enable (MOSFET/relay)   │
         GND ────────┼─► common ground (servos + logic)     │
                     └──────────────────────────────────────┘
 
@@ -195,8 +198,8 @@ Duplicate this block for the second arm with its own ESP32, MAC, and `ARM_ID`.
 
 | Board | Setting | Where |
 |-------|---------|--------|
-| Gateway | `WHITE_ARM_MAC`, `BLACK_ARM_MAC` | `esp32_gateway.ino` |
-| White arm | `ARM_ID "WHITE"`, `GATEWAY_MAC` | `esp32_arm_receiver.ino` |
+| Gateway | `WHITE_ARM_MAC`, `BLACK_ARM_MAC` | `firmware/robot_ids.h` |
+| White arm | `ARM_ID "WHITE"`, `GATEWAY_MAC` | `firmware/esp32_arm_receiver/` |
 | Black arm | `ARM_ID "BLACK"`, `GATEWAY_MAC` | same sketch, second flash |
 
 Print MACs once with a small Wi‑Fi sketch (`WiFi.macAddress()`) and paste real values (placeholder `0xFF…` / `0xAA…` will not route).
@@ -213,6 +216,7 @@ Print MACs once with a small Wi‑Fi sketch (`WiFi.macAddress()`) and paste real
 | E-stop | GPIO 32 | same (or shared loop if desired) |
 | Pickup | GPIO 33 | same |
 | Magnet | GPIO 23 | same |
+| Servo-rail enable | GPIO 27 | same |
 | Comms | ESP-NOW ↔ gateway | ESP-NOW ↔ gateway |
 
 ---

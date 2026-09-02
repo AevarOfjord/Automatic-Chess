@@ -38,9 +38,9 @@ commit board + inventory
 1. **32 physical tokens only.** Promotion changes `logical_type`, not the puck.
 2. **Dead racks are ordered.** Captures fill `W1…` / `B1…` deterministically.
 3. **Serialized workspace.** Only one arm works the table; the other is parked.
-3b. **No knight jumps.** Fixed-height magnets slide in XY only; if a legal chess move has no collision-free corridor, the game layer skips it and tries another legal move (same as the visual twin).
+3b. **No Z-lift.** Magnets slide in XY only. If a legal chess move has no collision-free corridor, the game layer skips it, records the skipped UCIs, and tries another legal move (same as the visual twin). Mock hardware faults on a blocked corridor just like the real arms; `--force-path` is chess-logic only.
 4. **Wire budget.** JSON commands ≤ 240 bytes (ESP-NOW), trajectories chunked in 3 waypoints.
-5. **Vision is occupancy-only.** Identity recovery is operator + inventory, not CV class labels.
+5. **Vision is occupancy-only.** Identity recovery is operator + inventory, not CV class labels. Calibrate the 8×8 (`region=board`) or the full 640×400 mm table including dead racks (`region=table`). Corners can come from a JSON file or `findChessboardCorners`.
 
 ## Module map
 

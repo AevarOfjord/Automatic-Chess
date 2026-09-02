@@ -1,20 +1,21 @@
 /*
- * Dual-SCARA ESP-NOW gateway
+ * Dual-3R ESP-NOW gateway
  *
  * USB newline JSON -> selected arm, and arm status -> USB newline JSON.
  * Radio delivery is not motion completion: only the arm emits DONE/FAULT.
+ *
+ * Identities: robot_ids.h (copy to robot_ids.local.h with real MACs).
  */
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <esp_now.h>
+#include "robot_ids.h"
 
 #if __has_include(<esp_arduino_version.h>)
 #include <esp_arduino_version.h>
 #endif
 
-static uint8_t WHITE_ARM_MAC[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01};
-static uint8_t BLACK_ARM_MAC[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02};
 static constexpr size_t MAX_PACKET_BYTES = 240;
 
 static char serialLine[MAX_PACKET_BYTES + 2];
@@ -75,6 +76,9 @@ static void routeLine() {
 
 void setup() {
   Serial.begin(115200);
+#if defined(ROBOT_IDS_PLACEHOLDERS) && ROBOT_IDS_PLACEHOLDERS
+  Serial.println("{\"status\":\"FAULT\",\"detail\":\"placeholder MACs — edit robot_ids.h\"}");
+#endif
   WiFi.mode(WIFI_STA);
   if (esp_now_init() != ESP_OK) {
     emitGatewayFault("", "WHITE", "ESP-NOW initialization failed");

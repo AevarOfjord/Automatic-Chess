@@ -61,3 +61,7 @@ htmlcov/
 
 # Local agent tooling
 .agents/
+
+# Per-machine ESP-NOW MACs
+firmware/**/robot_ids.local.h
+robot_ids.local.h

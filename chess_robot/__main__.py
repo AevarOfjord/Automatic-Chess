@@ -47,6 +47,7 @@ def manager_from_args(args: argparse.Namespace, mock: bool) -> GameManager:
     vision = BoardVision(
         camera_index=getattr(args, "camera", 0),
         use_mock=mock,
+        region=getattr(args, "vision_region", "board"),
     )
     calibration = getattr(args, "calibration", None)
     if calibration and not mock:
@@ -58,6 +59,7 @@ def manager_from_args(args: argparse.Namespace, mock: bool) -> GameManager:
         use_random_players=getattr(args, "random", False),
         engine_path=getattr(args, "engine", "stockfish.exe"),
         seed=getattr(args, "seed", None),
+        allow_force_path=getattr(args, "force_path", False),
     )
 
 
@@ -67,7 +69,12 @@ def simulate_command(args: argparse.Namespace) -> int:
     try:
         for game_index in range(args.games):
             result = manager.play_game(vary_opening=not args.no_openings, max_plies=args.max_plies)
-            print(f"Simulation game {game_index + 1}: {result} ({manager.board.ply()} plies)")
+            skips = manager.total_blocked_skips
+            skip_note = f", skipped {skips} blocked XY move(s)" if skips else ""
+            print(
+                f"Simulation game {game_index + 1}: {result} "
+                f"({manager.board.ply()} plies{skip_note})"
+            )
             try:
                 manager.reset_board()
             except (MotionFault, RuntimeError) as exc:
@@ -188,14 +195,33 @@ def transfer_command(args: argparse.Namespace) -> int:
 
 
 def calibrate_command(args: argparse.Namespace) -> int:
-    vision = BoardVision(camera_index=args.camera, use_mock=False)
+    vision = BoardVision(
+        camera_index=args.camera,
+        use_mock=False,
+        region=args.region,
+    )
     try:
-        print("Click board corners in this order: top-left, top-right, bottom-right, bottom-left.")
-        vision.calibrate_interactive()
-        input("Remove every piece from the board, then press Enter to capture the empty reference...")
+        corners: list[tuple[float, float]] = []
+        if args.corners:
+            vision.load_corners_json(args.corners)
+            print(f"Loaded {vision.region} corners from {args.corners}")
+        elif args.chessboard:
+            print("Detecting 7×7 inner chessboard corners…")
+            vision.calibrate_chessboard()
+            print("Chessboard pattern found; outer board corners extrapolated.")
+        else:
+            print(
+                "Click corners in this order: top-left, top-right, bottom-right, bottom-left "
+                f"({vision.region} region)."
+            )
+            corners = vision.calibrate_interactive()
+            if args.save_corners:
+                vision.save_corners_json(args.save_corners, corners)
+                print(f"Saved corner file to {args.save_corners}")
+        input("Clear pieces from the calibrated region, then press Enter to capture the empty reference...")
         vision.capture_empty_reference()
         vision.save_calibration(args.output)
-        print(f"Saved camera calibration to {args.output}")
+        print(f"Saved camera calibration to {args.output} (region={vision.region})")
     finally:
         vision.release()
     return 0
@@ -242,7 +268,7 @@ def optimize_geometry_command(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Dual-SCARA chess robot controller")
+    parser = argparse.ArgumentParser(description="Planar dual-3R chess robot controller")
     parser.add_argument(
         "-v",
         "--verbose",
@@ -256,7 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     optimize_parser = subparsers.add_parser(
         "optimize-geometry",
-        help="search and certify the mirrored SCARA geometry",
+        help="search and certify the mirrored planar 3R geometry",
     )
     optimize_parser.add_argument("--output", default="runtime_data/geometry_optimization.json")
     optimize_parser.add_argument("--coarse-grid-mm", type=int, default=50)
@@ -270,9 +296,14 @@ def build_parser() -> argparse.ArgumentParser:
     simulate_parser.add_argument("--random", action="store_true")
     simulate_parser.add_argument("--seed", type=int)
     simulate_parser.add_argument("--no-openings", action="store_true")
+    simulate_parser.add_argument(
+        "--force-path",
+        action="store_true",
+        help="chess-logic only: ignore blocked XY corridors (do not use on hardware)",
+    )
     simulate_parser.set_defaults(function=simulate_command)
 
-    visual_parser = subparsers.add_parser("visual", help="open the animated dual-SCARA visual simulator")
+    visual_parser = subparsers.add_parser("visual", help="open the animated dual-3R visual simulator")
     visual_parser.add_argument("--seed", type=int)
     visual_parser.add_argument("--max-plies", type=int)
     visual_parser.add_argument("--speed", type=float, default=1.0)
@@ -317,11 +348,36 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--engine", default="stockfish.exe")
     run_parser.add_argument("--pause", type=float, default=2.0)
     run_parser.add_argument("--seed", type=int)
+    run_parser.add_argument(
+        "--vision-region",
+        choices=["board", "table"],
+        default="board",
+        help="board = 8×8 only; table also checks dead racks",
+    )
     run_parser.set_defaults(function=run_command)
 
     calibrate_parser = subparsers.add_parser("calibrate-camera", help="create camera calibration")
     calibrate_parser.add_argument("--camera", type=int, default=0)
     calibrate_parser.add_argument("--output", default="runtime_data/camera_calibration.npz")
+    calibrate_parser.add_argument(
+        "--region",
+        choices=["board", "table"],
+        default="board",
+        help="board = 8×8 play area; table = full 640×400 mm including racks",
+    )
+    calibrate_parser.add_argument(
+        "--corners",
+        help="JSON file with {region, corners: [[x,y]×4]} instead of clicking",
+    )
+    calibrate_parser.add_argument(
+        "--save-corners",
+        help="write clicked corners to this JSON file for reuse",
+    )
+    calibrate_parser.add_argument(
+        "--chessboard",
+        action="store_true",
+        help="auto-detect 7×7 inner corners of the 8×8 board (no mouse clicks)",
+    )
     calibrate_parser.set_defaults(function=calibrate_command)
 
     # —— Supervised hardware bring-up commands ——

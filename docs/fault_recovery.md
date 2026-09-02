@@ -50,3 +50,4 @@ Use the journal to see the last successful transfer before a fault.
 - Keep one arm parked while the other transfers (enforced in software).
 - Recalibrate the camera after moving the mount or changing lighting.
 - Prefer mock simulation overnight; physical unattended loops only after supervised games are reliable.
+- Mock hardware is a strict twin: a blocked XY corridor faults instead of sliding through pieces. Use `--force-path` only for chess-logic tests.

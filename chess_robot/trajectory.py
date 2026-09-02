@@ -3,10 +3,19 @@ from __future__ import annotations
 import heapq
 import math
 from dataclasses import dataclass
+from typing import Iterable, Protocol
+
+import chess
 
 from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, Point
 from .inventory import PhysicalInventory
+
+
+class TransferLike(Protocol):
+    token_id: str
+    source: str
+    destination: str
 
 
 class TrajectoryPlanningError(RuntimeError):
@@ -75,6 +84,95 @@ class PuckTrajectoryPlanner:
         obstacles = self.obstacles_from_inventory(inventory, moving_token_id)
         points = self.plan_points(start, end, obstacles)
         return PlannedPath(points, obstacles)
+
+    def plan_transfer_with_detours(
+        self,
+        inventory: PhysicalInventory,
+        moving_token_id: str,
+        source: str,
+        destination: str,
+    ) -> PlannedPath:
+        """Plan a planar XY path, trying empty-square / buffer detours if blocked.
+
+        Arms have no Z-lift, so this never jumps. A detour is still one sliding
+        carry: the intermediate is a waypoint, not a drop.
+        """
+        try:
+            return self.plan_transfer(inventory, moving_token_id, source, destination)
+        except TrajectoryPlanningError as direct_error:
+            last_error: Exception = direct_error
+            for mid_name in self._detour_locations(inventory, source, destination):
+                try:
+                    first = self.plan_transfer(inventory, moving_token_id, source, mid_name)
+                    mid_state = inventory.clone()
+                    mid_state.move(moving_token_id, mid_name)
+                    second = self.plan_transfer(
+                        mid_state, moving_token_id, mid_name, destination
+                    )
+                    return PlannedPath(first.points + second.points[1:], first.obstacles)
+                except (TrajectoryPlanningError, ValueError) as exc:
+                    last_error = exc
+                    continue
+            raise last_error from direct_error
+
+    def plan_transfers(
+        self, inventory: PhysicalInventory, transfers: Iterable[TransferLike]
+    ) -> list[PlannedPath]:
+        """Plan every transfer in sequence (shared by game loop and visual twin)."""
+        state = inventory.clone()
+        paths: list[PlannedPath] = []
+        for transfer in transfers:
+            paths.append(
+                self.plan_transfer_with_detours(
+                    state, transfer.token_id, transfer.source, transfer.destination
+                )
+            )
+            state.move(transfer.token_id, transfer.destination)
+        return paths
+
+    def _detour_locations(
+        self, inventory: PhysicalInventory, source: str, destination: str
+    ) -> list[str]:
+        occupied = set(inventory.locations.values())
+        blocked = {source, destination}
+        candidates: list[str] = []
+        for arm in ArmId:
+            buffer = f"buffer:{arm.value}"
+            if buffer not in blocked and buffer not in occupied:
+                candidates.append(buffer)
+        for arm in ArmId:
+            try:
+                empty_dead = inventory.first_empty_dead_slot(arm)
+            except RuntimeError:
+                continue
+            if empty_dead not in blocked:
+                candidates.append(empty_dead)
+        preferred_squares = (
+            "d4",
+            "e5",
+            "d5",
+            "e4",
+            "c3",
+            "f6",
+            "c6",
+            "f3",
+            "a1",
+            "h1",
+            "a8",
+            "h8",
+        )
+        seen = set(candidates)
+        for square_name in preferred_squares:
+            loc = f"board:{square_name}"
+            if loc not in blocked and loc not in occupied and loc not in seen:
+                candidates.append(loc)
+                seen.add(loc)
+        for square in chess.SQUARES:
+            loc = f"board:{chess.square_name(square)}"
+            if loc not in blocked and loc not in occupied and loc not in seen:
+                candidates.append(loc)
+                seen.add(loc)
+        return candidates
 
     def obstacles_from_inventory(
         self, inventory: PhysicalInventory, moving_token_id: str | None = None
@@ -209,6 +307,27 @@ class PuckTrajectoryPlanner:
             for point in (self.layout.park(arm), self.layout.buffer(arm)):
                 if self.point_clear(point, obstacles):
                     points.append(point)
+
+        # Exterior rim: no Z-lift, so crowded boards must slide around the table.
+        rim_mm = 40.0
+        left = ox - rim_mm
+        right = ox + self.config.table_width_mm + rim_mm
+        bottom = oy - rim_mm
+        top = oy + self.config.table_height_mm + rim_mm
+        rim_x = left
+        while rim_x <= right + 1e-6:
+            for y in (bottom, top):
+                point = Point(rim_x, y)
+                if self.point_clear(point, obstacles):
+                    points.append(point)
+            rim_x += step
+        rim_y = bottom + step
+        while rim_y <= top - step + 1e-6:
+            for x in (left, right):
+                point = Point(x, rim_y)
+                if self.point_clear(point, obstacles):
+                    points.append(point)
+            rim_y += step
 
         return self._dedupe(points)
 

@@ -9,7 +9,7 @@ from typing import Callable, Protocol
 import chess
 import chess.engine
 
-from .config import ArmId, RobotConfig
+from .config import RobotConfig
 from .hardware import DualArmHardware, MotionFault
 from .inventory import PhysicalInventory
 from .logging_config import get_logger
@@ -110,9 +110,12 @@ class GameManager:
         engine_path: str | Path = "stockfish.exe",
         seed: int | None = None,
         render_callback: Callable[[chess.Board], None] | None = None,
+        allow_force_path: bool = False,
     ) -> None:
         self.config = config or RobotConfig()
-        self.hardware = hardware or DualArmHardware(self.config, use_mock=use_mock_hardware)
+        self.hardware = hardware or DualArmHardware(
+            self.config, use_mock=use_mock_hardware, allow_force_path=allow_force_path
+        )
         self.vision = vision or BoardVision(use_mock=use_mock_hardware)
         self.inventory = PhysicalInventory()
         self.board = chess.Board()
@@ -124,6 +127,9 @@ class GameManager:
         self.game_number = 0
         self.faulted = False
         self.last_fault = ""
+        self.last_blocked_skips = 0
+        self.last_skipped_moves: list[str] = []
+        self.total_blocked_skips = 0
         if use_random_players:
             self.players: tuple[Player, Player] = (
                 RandomPlayer(seed),
@@ -150,30 +156,26 @@ class GameManager:
 
         from .geometry import ScaraKinematics
 
-        state = self.inventory.clone()
         try:
-            for transfer in plan.transfers:
-                path = self.path_planner.plan_transfer(
-                    state, transfer.token_id, transfer.source, transfer.destination
-                )
-                solver = ScaraKinematics(self.config.arm(transfer.arm))
-                # Endpoints must be in the arm workspace; intermediates may be skipped later.
-                for point, label in (
-                    (path.points[0], "source"),
-                    (path.points[-1], "destination"),
-                ):
-                    reach = solver.inverse(point)
-                    if not reach.reachable:
-                        log.debug(
-                            "plan not executable: %s cannot reach %s (%s)",
-                            transfer.arm.value,
-                            label,
-                            reach.reason,
-                        )
-                        return False
-                state.move(transfer.token_id, transfer.destination)
+            paths = self.path_planner.plan_transfers(self.inventory, plan.transfers)
         except TrajectoryPlanningError:
             return False
+        for transfer, path in zip(plan.transfers, paths, strict=True):
+            solver = ScaraKinematics(self.config.arm(transfer.arm))
+            # Endpoints must be in the arm workspace; intermediates may be skipped later.
+            for point, label in (
+                (path.points[0], "source"),
+                (path.points[-1], "destination"),
+            ):
+                reach = solver.inverse(point)
+                if not reach.reachable:
+                    log.debug(
+                        "plan not executable: %s cannot reach %s (%s)",
+                        transfer.arm.value,
+                        label,
+                        reach.reason,
+                    )
+                    return False
         return True
 
     def select_executable_move(self, preferred: chess.Move | None = None) -> chess.Move:
@@ -187,19 +189,29 @@ class GameManager:
         if preferred is None:
             preferred = self._player_for_turn().choose_move(self.board)
         candidates = [preferred] + [move for move in self.board.legal_moves if move != preferred]
-        blocked = 0
+        skipped: list[str] = []
         for move in candidates:
             try:
                 plan = self.move_planner.plan(self.board, self.inventory, move)
             except ValueError:
                 continue
             if self.plan_is_pathable(plan):
-                if blocked:
-                    log.info("skipped %s blocked move(s); playing %s", blocked, move.uci())
+                self.last_blocked_skips = len(skipped)
+                self.last_skipped_moves = skipped
+                self.total_blocked_skips += len(skipped)
+                if skipped:
+                    log.info(
+                        "skipped %s blocked planar move(s) [%s]; playing %s",
+                        len(skipped),
+                        ",".join(skipped[:8]),
+                        move.uci(),
+                    )
                 return move
-            blocked += 1
+            skipped.append(move.uci())
+        self.last_blocked_skips = len(skipped)
+        self.last_skipped_moves = skipped
         raise TrajectoryPlanningError(
-            f"no legal move has a collision-free puck path ({blocked} candidates tried)"
+            f"no legal move has a collision-free puck path ({len(skipped)} candidates tried)"
         )
 
     def execute_plan(self, plan: MovePlan) -> None:
@@ -218,7 +230,7 @@ class GameManager:
         except MotionFault as exc:
             self._fault(str(exc))
             raise
-        if not self.vision.verify_expected(plan.expected_board):
+        if not self.vision.verify_expected(plan.expected_board, plan.resulting_inventory):
             message = (
                 f"camera mismatch; missing={sorted(self.vision.last_missing)}, "
                 f"extra={sorted(self.vision.last_extra)}"
@@ -253,6 +265,9 @@ class GameManager:
     def play_game(self, vary_opening: bool = True, max_plies: int | None = None) -> str:
         if self.board != chess.Board():
             self.reset_board()
+        self.total_blocked_skips = 0
+        self.last_blocked_skips = 0
+        self.last_skipped_moves = []
         if vary_opening:
             self.play_opening()
         plies = 0
@@ -260,6 +275,12 @@ class GameManager:
             if max_plies is not None and plies >= max_plies:
                 return "*"
             move = self.select_executable_move()
+            if self.last_blocked_skips:
+                log.info(
+                    "ply %s: skipped %s blocked XY move(s)",
+                    plies + 1,
+                    self.last_blocked_skips,
+                )
             self.execute_move(move)
             plies += 1
         return self.board.result(claim_draw=True)
@@ -294,7 +315,7 @@ class GameManager:
         """
 
         self.hardware.home_all()
-        if not self.vision.verify_expected(self.board):
+        if not self.vision.verify_expected(self.board, self.inventory):
             raise RuntimeError("cannot clear fault while camera and logical board disagree")
         self.faulted = False
         self.last_fault = ""

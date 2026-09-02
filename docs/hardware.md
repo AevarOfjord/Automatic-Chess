@@ -6,8 +6,9 @@ PC software is ready for mock and visual validation. Flash firmware only after p
 
 | Path | Role |
 |------|------|
-| `firmware/esp32_gateway.ino` | USB serial ↔ ESP-NOW bridge |
-| `firmware/esp32_arm_receiver.ino` | Per-arm motion executor (flash twice: WHITE / BLACK) |
+| `firmware/esp32_gateway/` | USB serial ↔ ESP-NOW bridge |
+| `firmware/esp32_arm_receiver/` | Per-arm motion executor (flash twice: WHITE / BLACK) |
+| `firmware/robot_ids.h` | Shared ESP-NOW MACs (run `make firmware-sync` after editing) |
 | `chess_robot/` | PC brain: chess, inventory, planning, kinematics, vision |
 
 ## Network topology
@@ -23,14 +24,14 @@ PC  --USB serial JSON-->  ESP32 Gateway  --ESP-NOW-->  WHITE arm ESP32
 
 ## Before first power-on
 
-1. Set unique Wi‑Fi MACs for gateway peer list and each arm (`GATEWAY_MAC`, `WHITE_ARM_MAC`, `BLACK_ARM_MAC`).
-2. Flash `esp32_arm_receiver.ino` once with `#define ARM_ID "WHITE"`, once with `"BLACK"`.
-3. Confirm the three servo signal pins, e-stop, magnet driver, and pickup sensor match the sketch. **No homing switches** — MG995 servos are absolute-position, so there is no homing sweep.
+1. Set unique Wi‑Fi MACs in `firmware/robot_ids.h` (or `robot_ids.local.h`) and run `make firmware-sync`.
+2. Flash `firmware/esp32_arm_receiver/` once with `#define ARM_ID "WHITE"`, once with `"BLACK"`. See [firmware/README.md](../firmware/README.md).
+3. Confirm the three servo signal pins, e-stop, magnet driver, pickup sensor, and **servo-rail enable (GPIO 27)** match the sketch. **No homing switches** — MG995 servos are absolute-position, so there is no homing sweep. Servos stay detached until `HOME`.
 4. Calibrate the per-joint angle→microsecond map (`jointCal` `midUs` / `usPerDeg` / `dir` in the arm sketch) so a commanded logical joint angle lands on the true mechanical angle. The home pose in the sketch (`HOME_ANGLES`) must match `home_*` in `chess_robot/config.py`.
-5. Park poses and base positions in `chess_robot/config.py` must match the physical table (600×400 mm grid, 50 mm cells).
+5. Park poses and base positions in `chess_robot/config.py` must match the physical table (**640 × 400 mm**, 50 mm cells plus 20 mm rack gaps).
 6. Default arm geometry is a **planar 3R** with unequal links **200 / 160 / 180 mm**, bases **55 mm** off the outer edge of the first grid row, and **180°** joint windows per MG995-class servo.
 
-**Servos snap to `HOME_ANGLES` on power-up.** Give the arms a clear path to the home pose before energising the servo supply.
+**Servos do not move on power-up.** GPIO 27 (servo-rail enable) stays LOW and the PWM outputs stay detached until the PC sends `HOME`. Give the arms a clear path, then home. E-stop cuts GPIO 27 and the magnet.
 
 ### Grid labels (mark these on the table)
 
@@ -82,7 +83,11 @@ Tune the defaults only after measured pickup/release trials with
 
 ```powershell
 .\venv\Scripts\python.exe -m chess_robot calibrate-camera --output runtime_data/camera_calibration.npz
+.\venv\Scripts\python.exe -m chess_robot calibrate-camera --region table --corners runtime_data/table_corners.json --save-corners
+.\venv\Scripts\python.exe -m chess_robot calibrate-camera --chessboard 9x6 --region board
 ```
+
+`--region board` maps the inner 8×8. `--region table` maps the full 640×400 mm grid including dead racks. Corners can be loaded from JSON or detected with `findChessboardCorners`.
 
 Vision verifies **occupancy**, not piece identity. The PC inventory remains authoritative for which physical token is which.
 

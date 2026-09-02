@@ -7,7 +7,7 @@ import chess
 from chess_robot.config import RobotConfig
 from chess_robot.geometry import BoardLayout, Point
 from chess_robot.inventory import PhysicalInventory
-from chess_robot.trajectory import Obstacle, PuckModel, PuckTrajectoryPlanner, TrajectoryPlanningError
+from chess_robot.trajectory import Obstacle, PuckModel, PuckTrajectoryPlanner
 
 
 class PuckTrajectoryTests(unittest.TestCase):
@@ -59,6 +59,22 @@ class PuckTrajectoryTests(unittest.TestCase):
         self.assertEqual(path.points[0], BoardLayout(config).square("e2"))
         self.assertEqual(path.points[-1], BoardLayout(config).square("e4"))
         self.assertNotIn("W_P_e2", {obstacle.token_id for obstacle in path.obstacles})
+
+    def test_exterior_rim_is_offered_as_a_candidate(self) -> None:
+        planner = PuckTrajectoryPlanner()
+        points = planner._candidate_points(Point(0, 0), Point(10, 10), [])
+        cfg = planner.config
+        outside_y = cfg.table_origin_y_mm - 40.0
+        self.assertTrue(any(abs(point.y_mm - outside_y) < 1.0 for point in points))
+
+    def test_plan_transfers_matches_game_and_visual_pathing(self) -> None:
+        inventory = PhysicalInventory()
+        planner = PuckTrajectoryPlanner()
+        from chess_robot.planning import ChessMovePlanner
+        plan = ChessMovePlanner().plan(chess.Board(), inventory, chess.Move.from_uci("e2e4"))
+        paths = planner.plan_transfers(inventory, plan.transfers)
+        self.assertEqual(len(paths), 1)
+        self.assertGreaterEqual(len(paths[0].points), 2)
 
 
 if __name__ == "__main__":

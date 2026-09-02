@@ -89,7 +89,11 @@ class MidgameResetTests(unittest.TestCase):
                 manager.close()
 
     def test_select_executable_move_skips_blocked_knight_developments(self) -> None:
-        """After 1.e4 e5, Ng1-f3 has no planar corridor through the pawn wall."""
+        """Preferred legal moves with no XY corridor are skipped and recorded.
+
+        Exterior-rim detours can make Ng1-f3 pathable after 1.e4 e5, so this
+        test stubs pathing rather than depending on that one position.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             config = RobotConfig(journal_path=Path(tmp) / "j.jsonl")
             manager = GameManager(
@@ -104,11 +108,16 @@ class MidgameResetTests(unittest.TestCase):
                     manager.execute_move(chess.Move.from_uci(uci))
                 preferred = chess.Move.from_uci("g1f3")
                 self.assertIn(preferred, manager.board.legal_moves)
-                plan = manager.move_planner.plan(manager.board, manager.inventory, preferred)
-                self.assertFalse(manager.plan_is_pathable(plan))
-                chosen = manager.select_executable_move(preferred)
+
+                def pathable(plan) -> bool:
+                    return plan.move != preferred
+
+                with mock.patch.object(manager, "plan_is_pathable", side_effect=pathable):
+                    chosen = manager.select_executable_move(preferred)
                 self.assertNotEqual(chosen, preferred)
                 self.assertIn(chosen, manager.board.legal_moves)
+                self.assertGreaterEqual(manager.last_blocked_skips, 1)
+                self.assertIn("g1f3", manager.last_skipped_moves)
             finally:
                 manager.close()
 

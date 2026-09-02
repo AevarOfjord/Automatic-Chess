@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chess-robot"
 version = "0.1.0"
-description = "PC-side control stack and visual twin for dual-SCARA chess robots"
+description = "PC-side control stack and visual twin for dual planar-3R chess robots"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -17,7 +17,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = []
+dev = [
+    "ruff>=0.9",
+    "mypy>=1.14",
+]
 
 [project.scripts]
 chess-robot = "chess_robot.__main__:main"
@@ -27,3 +30,18 @@ include = ["chess_robot*"]
 
 [tool.setuptools.package-data]
 chess_robot = ["py.typed"]
+
+[tool.ruff]
+target-version = "py311"
+src = ["chess_robot", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["chess_robot"]
+ignore_missing_imports = true
+check_untyped_defs = false
+warn_unused_ignores = true

@@ -11,62 +11,55 @@
  *   ArduinoJson 6.x
  *   ESP32Servo   (handles LEDC allocation + microsecond output)
  *
- * Set ARM_ID and GATEWAY_MAC independently when flashing each robot.
+ * Identities: robot_ids.h. Set ARM_ID to "WHITE" or "BLACK" below before flash.
  *
- * Servos are absolute-position: there is no homing sweep and no limit switch.
- * On power-up and on HOME the arm drives to HOME_ANGLES, so give the servos a
- * clear path to the home pose before energising the servo supply.
+ * Servos stay detached and the servo-rail enable pin stays LOW until HOME.
+ * Give the arms a clear path, then send HOME from the PC.
  */
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESP32Servo.h>
 #include <WiFi.h>
 #include <esp_now.h>
+#include "robot_ids.h"
 
 #if __has_include(<esp_arduino_version.h>)
 #include <esp_arduino_version.h>
 #endif
 
+#ifndef ARM_ID
 #define ARM_ID "WHITE"
-static uint8_t GATEWAY_MAC[] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
+#endif
 
-// —— Servo signal pins (PWM). No DIR / ENABLE / homing pins for servos. ——
-static constexpr int J1_SERVO_PIN = 13;  // shoulder
-static constexpr int J2_SERVO_PIN = 25;  // elbow
-static constexpr int J3_SERVO_PIN = 26;  // wrist
-static constexpr int ESTOP_PIN = 32;         // INPUT_PULLUP, LOW = pressed
-static constexpr int PICKUP_SENSOR_PIN = 33; // INPUT_PULLUP, LOW = piece present
-static constexpr int MAGNET_PIN = 23;        // HIGH = magnet on
+static constexpr int J1_SERVO_PIN = 13;
+static constexpr int J2_SERVO_PIN = 25;
+static constexpr int J3_SERVO_PIN = 26;
+static constexpr int ESTOP_PIN = 32;
+static constexpr int PICKUP_SENSOR_PIN = 33;
+static constexpr int MAGNET_PIN = 23;
+static constexpr int SERVO_ENABLE_PIN = 27;
 
 static constexpr size_t MAX_PACKET_BYTES = 240;
-// 6 numbers per waypoint; keep max 3 so ESP-NOW frames stay under 240 bytes.
 static constexpr size_t MAX_WAYPOINTS = 3;
 static constexpr size_t WAYPOINT_FIELDS = 6;
+static constexpr uint32_t MOTION_WATCHDOG_MS = 20000;
 
-// —— Per-joint angle → microsecond calibration ——
-// us = midUs + (logicalDeg - midDeg) * usPerDeg * dir, clamped to [minUs, maxUs].
-// Tune midUs / usPerDeg / dir per servo so the commanded logical joint angle
-// (matching chess_robot/config.py limits) lands on the true mechanical angle.
 struct JointCal {
-  int midUs;       // pulse width at midDeg (typ. 1500 us = servo centre)
-  float midDeg;    // logical angle that maps to midUs
-  float usPerDeg;  // ~2000 us / 180 deg ≈ 11.111
-  int dir;         // +1 or -1 depending on servo mounting orientation
+  int midUs;
+  float midDeg;
+  float usPerDeg;
+  int dir;
   int minUs;
   int maxUs;
 };
 
 static JointCal jointCal[3] = {
-  {1500, 0.0f, 11.111f, +1, 500, 2500},   // J1 shoulder (config limits -90..90)
-  {1500, 90.0f, 11.111f, +1, 500, 2500},  // J2 elbow    (config limits   0..180)
-  {1500, 90.0f, 11.111f, +1, 500, 2500},  // J3 wrist    (config limits   0..180)
+  {1500, 0.0f, 11.111f, +1, 500, 2500},
+  {1500, 90.0f, 11.111f, +1, 500, 2500},
+  {1500, 90.0f, 11.111f, +1, 500, 2500},
 };
 
-// Home pose — keep in sync with ArmConfig home_* in chess_robot/config.py.
 static constexpr float HOME_ANGLES[3] = {-45.0f, 0.0f, 90.0f};
-
-// Software slew limits (deg/s). The wire `speed` field is clamped into this
-// window; MG995s cannot usefully track a faster commanded rate.
 static constexpr float SLEW_MIN_DPS = 20.0f;
 static constexpr float SLEW_MAX_DPS = 150.0f;
 static constexpr float ANGLE_EPSILON_DEG = 0.5f;
@@ -81,6 +74,7 @@ struct Waypoint {
 enum MotionState { IDLE, MOVING, MAGNET_SETTLING, FAULTED };
 
 Servo servos[3];
+bool servosAttached = false;
 MotionState state = IDLE;
 Waypoint waypoints[MAX_WAYPOINTS];
 size_t waypointCount = 0;
@@ -107,7 +101,31 @@ static int angleToUs(int joint, float deg) {
 
 static void writeJoint(int joint, float deg) {
   currentDeg[joint] = deg;
-  servos[joint].writeMicroseconds(angleToUs(joint, deg));
+  if (servosAttached) servos[joint].writeMicroseconds(angleToUs(joint, deg));
+}
+
+static void setServoRail(bool enabled) {
+  digitalWrite(SERVO_ENABLE_PIN, enabled ? HIGH : LOW);
+}
+
+static void attachServosIfNeeded() {
+  if (servosAttached) {
+    setServoRail(true);
+    return;
+  }
+  setServoRail(true);
+  delay(20);
+  ESP32PWM::allocateTimer(0);
+  ESP32PWM::allocateTimer(1);
+  ESP32PWM::allocateTimer(2);
+  ESP32PWM::allocateTimer(3);
+  const int pins[3] = {J1_SERVO_PIN, J2_SERVO_PIN, J3_SERVO_PIN};
+  for (int j = 0; j < 3; ++j) {
+    servos[j].setPeriodHertz(50);
+    servos[j].attach(pins[j], jointCal[j].minUs, jointCal[j].maxUs);
+    writeJoint(j, currentDeg[j]);
+  }
+  servosAttached = true;
 }
 
 static void sendStatus(const char *id, const char *status, const char *detail = "") {
@@ -118,19 +136,20 @@ static void sendStatus(const char *id, const char *status, const char *detail = 
   if (strlen(detail)) response["detail"] = detail;
   JsonObject telemetry = response.createNestedObject("telemetry");
   telemetry["pickup"] = digitalRead(PICKUP_SENSOR_PIN) == LOW;
+  telemetry["rail"] = digitalRead(SERVO_ENABLE_PIN) == HIGH;
   char wire[MAX_PACKET_BYTES + 1];
   size_t length = serializeJson(response, wire, sizeof(wire));
   esp_now_send(GATEWAY_MAC, reinterpret_cast<uint8_t *>(wire), length);
 }
 
 static void holdServos() {
-  // Freeze every joint at its last commanded angle.
   for (int j = 0; j < 3; ++j) writeJoint(j, currentDeg[j]);
 }
 
 static void enterFault(const char *detail) {
   holdServos();
   digitalWrite(MAGNET_PIN, LOW);
+  setServoRail(false);
   state = FAULTED;
   sendStatus(activeId, "FAULT", detail);
 }
@@ -162,7 +181,6 @@ static bool loadWaypoints(JsonVariantConst payload, bool single) {
   waypointCount = 0;
   JsonArrayConst points = payload["p"].as<JsonArrayConst>();
   if (single) {
-    // PARK sends one flat 6-field waypoint under "p".
     if (points.size() != WAYPOINT_FIELDS) return false;
     waypoints[0] = {
       points[0].as<float>(), points[1].as<float>(), points[2].as<float>(),
@@ -183,6 +201,7 @@ static bool loadWaypoints(JsonVariantConst payload, bool single) {
 }
 
 static void loadHome() {
+  attachServosIfNeeded();
   waypoints[0] = {HOME_ANGLES[0], HOME_ANGLES[1], HOME_ANGLES[2], SLEW_MAX_DPS};
   waypointCount = 1;
   beginMotion();
@@ -244,18 +263,16 @@ static void handleCommand(const uint8_t *data, int length) {
   if (strcmp(action, "STOP") == 0) {
     holdServos();
     digitalWrite(MAGNET_PIN, LOW);
+    setServoRail(false);
     state = IDLE;
     finishCommand();
   } else if (strcmp(action, "HOME") == 0) {
-    state = IDLE;  // HOME is the only command that clears a prior FAULTED state.
+    state = IDLE;
     loadHome();
   } else if (state == FAULTED) {
     sendStatus(activeId, "FAULT", "home required after fault");
   } else if (strcmp(action, "SET_MAGNET") == 0) {
     digitalWrite(MAGNET_PIN, document["payload"]["on"].as<bool>() ? HIGH : LOW);
-    // The PC sends the required pickup/release dwell with this command. Keep
-    // the arm controller busy until it has elapsed so the next trajectory
-    // cannot begin while the puck is still settling under the magnet.
     magnetSettleMs = document["payload"]["settle_ms"] | 40;
     if (magnetSettleMs > 3000) {
       enterFault("magnet settle exceeds limit");
@@ -267,9 +284,11 @@ static void handleCommand(const uint8_t *data, int length) {
       sendStatus(activeId, "STARTED");
     }
   } else if (strcmp(action, "EXECUTE_TRAJECTORY") == 0) {
+    attachServosIfNeeded();
     if (loadWaypoints(document["payload"], false)) beginMotion();
     else enterFault("invalid trajectory");
   } else if (strcmp(action, "PARK") == 0) {
+    attachServosIfNeeded();
     if (loadWaypoints(document["payload"], true)) beginMotion();
     else enterFault("invalid park target");
   } else {
@@ -307,19 +326,13 @@ void setup() {
   pinMode(MAGNET_PIN, OUTPUT);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   pinMode(PICKUP_SENSOR_PIN, INPUT_PULLUP);
+  pinMode(SERVO_ENABLE_PIN, OUTPUT);
   digitalWrite(MAGNET_PIN, LOW);
+  setServoRail(false);
 
-  // ESP32Servo needs LEDC timers reserved before attaching servos.
-  ESP32PWM::allocateTimer(0);
-  ESP32PWM::allocateTimer(1);
-  ESP32PWM::allocateTimer(2);
-  ESP32PWM::allocateTimer(3);
-  const int pins[3] = {J1_SERVO_PIN, J2_SERVO_PIN, J3_SERVO_PIN};
-  for (int j = 0; j < 3; ++j) {
-    servos[j].setPeriodHertz(50);  // standard analog servo frame
-    servos[j].attach(pins[j], jointCal[j].minUs, jointCal[j].maxUs);
-    writeJoint(j, HOME_ANGLES[j]);  // start in a known pose
-  }
+#if defined(ROBOT_IDS_PLACEHOLDERS) && ROBOT_IDS_PLACEHOLDERS
+  Serial.println("WARNING: placeholder MACs in robot_ids.h");
+#endif
 
   WiFi.mode(WIFI_STA);
   if (esp_now_init() != ESP_OK || !addGatewayPeer()) {
@@ -346,16 +359,20 @@ void loop() {
 
   if (state == MOVING) {
     uint32_t now = millis();
-    float dt = (now - lastUpdateMs) / 1000.0f;
-    lastUpdateMs = now;
-    float maxStep = activeSlewDps * dt;
-    if (maxStep <= 0.0f) maxStep = ANGLE_EPSILON_DEG;
-    if (advanceToward(waypoints[waypointIndex], maxStep)) {
-      ++waypointIndex;
-      if (waypointIndex >= waypointCount) {
-        finishCommand();
-      } else {
-        activeSlewDps = waypoints[waypointIndex].slewDps;
+    if (now - stateStartedMs > MOTION_WATCHDOG_MS) {
+      enterFault("motion watchdog");
+    } else {
+      float dt = (now - lastUpdateMs) / 1000.0f;
+      lastUpdateMs = now;
+      float maxStep = activeSlewDps * dt;
+      if (maxStep <= 0.0f) maxStep = ANGLE_EPSILON_DEG;
+      if (advanceToward(waypoints[waypointIndex], maxStep)) {
+        ++waypointIndex;
+        if (waypointIndex >= waypointCount) {
+          finishCommand();
+        } else {
+          activeSlewDps = waypoints[waypointIndex].slewDps;
+        }
       }
     }
   } else if (state == MAGNET_SETTLING && millis() - stateStartedMs >= magnetSettleMs) {

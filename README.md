@@ -31,6 +31,8 @@ make run
 
 - `make install` — create `./venv` if needed, then install `requirements.txt`
 - `make run` — run `install` if needed, then launch the visual simulator
+- `make test` — run unit tests
+- `make firmware-sync` — copy `firmware/robot_ids.h` into both Arduino sketches
 
 Manual setup:
 
@@ -87,18 +89,21 @@ chess_robot/
   hardware.py        # serialized dual-arm execution + keep-out park
   transport.py       # serial / mock gateway
   protocol.py        # JSON wire format + command journal
-  vision.py          # occupancy verification
+  vision.py          # occupancy verification (board or full table)
   visual_simulator.py
   visual_render.py
 firmware/
-  esp32_gateway.ino
-  esp32_arm_receiver.ino
+  robot_ids.h
+  esp32_gateway/
+  esp32_arm_receiver/
 docs/
   hardware.md
   fault_recovery.md
 ```
 
 Promotion keeps the same physical pawn puck; `logical_type` on the token records queen/rook/bishop/knight until reset.
+
+The magnets are **fixed-Z**: they only slide in the XY plane. Knights and crowded captures that have no collision-free corridor are **skipped** (the engine is asked for another legal move). Mock hardware faults on a blocked path the same way real arms would. `--force-path` is for chess-logic tests only.
 
 ## Dead-piece rack rule
 
@@ -114,6 +119,7 @@ Captured pieces are placed deterministically, never randomly.
 .\venv\Scripts\python.exe -m chess_robot reachability
 .\venv\Scripts\python.exe -m chess_robot optimize-geometry
 .\venv\Scripts\python.exe -m chess_robot simulate --random --games 1 --max-plies 40
+.\venv\Scripts\python.exe -m chess_robot simulate --random --games 1 --max-plies 8 --force-path
 .\venv\Scripts\python.exe -m unittest discover -v
 ```
 

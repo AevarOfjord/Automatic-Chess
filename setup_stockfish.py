@@ -1,60 +1,89 @@
-"""Download Stockfish into the project root as stockfish.exe (Windows AVX2 build)."""
+"""Download Stockfish into the project root for the current platform."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
 
-STOCKFISH_URL = (
-    "https://github.com/official-stockfish/Stockfish/releases/latest/download/"
-    "stockfish-windows-x86-64-avx2.zip"
-)
 ZIP_PATH = Path("stockfish.zip")
+TAR_PATH = Path("stockfish.tar")
 EXTRACT_PATH = Path("stockfish_dir")
-TARGET = Path("stockfish.exe")
+
+
+def _asset_for_platform() -> tuple[str, Path, str]:
+    base = "https://github.com/official-stockfish/Stockfish/releases/latest/download/"
+    if sys.platform == "win32":
+        return base + "stockfish-windows-x86-64-avx2.zip", ZIP_PATH, "zip"
+    if sys.platform == "darwin":
+        return base + "stockfish-macos-x86-64-avx2.tar", TAR_PATH, "tar"
+    return base + "stockfish-ubuntu-x86-64-avx2.tar", TAR_PATH, "tar"
+
+
+def _target_name() -> Path:
+    return Path("stockfish.exe") if sys.platform == "win32" else Path("stockfish")
+
+
+def _is_stockfish_binary(name: str) -> bool:
+    lower = name.lower()
+    if "stockfish" not in lower:
+        return False
+    if sys.platform == "win32":
+        return lower.endswith(".exe")
+    return not lower.endswith((".md", ".txt", ".pdf"))
 
 
 def setup_stockfish() -> int:
-    if sys.platform != "win32":
-        print(
-            "This helper downloads the Windows AVX2 build only. "
-            "On other platforms, install Stockfish and pass --engine /path/to/stockfish."
-        )
-        return 1
-
-    print(f"Downloading Stockfish from {STOCKFISH_URL}...")
+    url, archive_path, kind = _asset_for_platform()
+    target = _target_name()
+    print(f"Downloading Stockfish from {url}...")
     try:
-        urllib.request.urlretrieve(STOCKFISH_URL, ZIP_PATH)
+        urllib.request.urlretrieve(url, archive_path)
         print("Download complete. Extracting...")
 
         if EXTRACT_PATH.exists():
             shutil.rmtree(EXTRACT_PATH)
-        with zipfile.ZipFile(ZIP_PATH, "r") as zip_ref:
-            zip_ref.extractall(EXTRACT_PATH)
+        EXTRACT_PATH.mkdir(parents=True, exist_ok=True)
 
-        exe_path = None
+        if kind == "zip":
+            with zipfile.ZipFile(archive_path, "r") as zip_ref:
+                zip_ref.extractall(EXTRACT_PATH)
+        else:
+            with tarfile.open(archive_path, "r:*") as tar_ref:
+                tar_ref.extractall(EXTRACT_PATH)
+
+        exe_path: Path | None = None
         for root, _dirs, files in os.walk(EXTRACT_PATH):
             for file in files:
-                if file.endswith(".exe") and "stockfish" in file.lower():
-                    exe_path = Path(root) / file
+                if not _is_stockfish_binary(file):
+                    continue
+                candidate = Path(root) / file
+                if sys.platform == "win32" or os.access(candidate, os.X_OK):
+                    exe_path = candidate
                     break
-            if exe_path:
+                if exe_path is None:
+                    exe_path = candidate
+            if exe_path is not None and (
+                sys.platform == "win32" or os.access(exe_path, os.X_OK)
+            ):
                 break
 
         if exe_path is None:
-            print("Could not find Stockfish executable in the zip file.")
+            print("Could not find Stockfish executable in the archive.")
             return 1
 
-        if TARGET.exists():
-            TARGET.unlink()
-        os.rename(exe_path, TARGET)
-        print(f"Moved executable to {TARGET.resolve()}")
+        if target.exists():
+            target.unlink()
+        shutil.move(str(exe_path), target)
+        if sys.platform != "win32":
+            target.chmod(target.stat().st_mode | 0o111)
+        print(f"Moved executable to {target.resolve()}")
 
-        ZIP_PATH.unlink(missing_ok=True)
+        archive_path.unlink(missing_ok=True)
         shutil.rmtree(EXTRACT_PATH, ignore_errors=True)
         print("Cleanup complete.")
         return 0

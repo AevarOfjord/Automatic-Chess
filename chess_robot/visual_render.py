@@ -481,7 +481,7 @@ class PygameRenderer:
         pygame.draw.rect(self.screen, pal.HEADER, header, border_radius=13)
         seam = pygame.Rect(header.x + 12, header.bottom - 2, header.width - 24, 2)
         pygame.draw.rect(self.screen, pal.HEADER_ACCENT, seam, border_radius=1)
-        self._blit_text("DUAL-SCARA", panel.x + pad, panel.y + 10, self.small, pal.HEADER_ACCENT)
+        self._blit_text("PLANAR 3R", panel.x + pad, panel.y + 10, self.small, pal.HEADER_ACCENT)
         self._blit_text("CONTROL BOARD", panel.x + pad, panel.y + 24, self.title_font, (255, 255, 255))
         running = not self.sim.paused
         move_no = stats.plies // 2 + 1
@@ -623,6 +623,8 @@ class PygameRenderer:
                 ("Transfers", str(stats.completed_transfers)),
                 ("Rack", self.sim.next_dead_slot_summary()),
                 ("Path skips", str(stats.path_skips)),
+                ("Last skip", stats.last_skip_note or "none"),
+                ("Motion", "fixed-Z XY only"),
             ],
         )
         y = self._section_rule(x, y, inner_w)
@@ -856,7 +858,7 @@ class PygameRenderer:
     def _arm_state_card(
         self, x: int, y: int, width: int, arm_id: ArmId, arm, color: tuple[int, int, int]
     ) -> int:
-        """Joint angles + end-effector position for one SCARA arm."""
+        """Joint angles + end-effector position for one planar 3R arm."""
         pygame = self.pygame
         pad = 10
         pose = arm.pose

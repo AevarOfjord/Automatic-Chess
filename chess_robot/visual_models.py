@@ -135,6 +135,7 @@ class SimulatorStats:
     moves_san: list[str] | None = None
     moves_uci: list[str] | None = None
     path_skips: int = 0
+    last_skip_note: str = ""
     active_arm: str = "—"
     active_step_label: str = "idle"
     plan_transfers_total: int = 0

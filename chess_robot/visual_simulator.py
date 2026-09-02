@@ -6,7 +6,6 @@ import random
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from pathlib import Path
 
 import chess
 
@@ -297,6 +296,10 @@ class VisualChessRobotSimulator:
             return
         if result.kind == "move":
             self.stats.path_skips += result.skipped
+            if result.skipped:
+                self.stats.last_skip_note = (
+                    f"skipped {result.skipped} blocked XY move(s) this ply"
+                )
             self.stats.last_move = result.last_move
             self.stats.last_move_san = result.last_move_san
             self.stats.mode = result.mode
@@ -395,7 +398,10 @@ class VisualChessRobotSimulator:
             side = "White" if board.turn else "Black"
             message = self._describe_move_on_board(board, move)
             if skipped:
-                message = f"{message} ({skipped} blocked move(s) skipped)"
+                message = (
+                    f"{message} — skipped {skipped} blocked planar move(s) "
+                    "(no Z-lift; XY corridor blocked)"
+                )
             if player_name:
                 message = f"{player_name}: {message}"
             return _BackgroundPlanResult(
@@ -446,19 +452,7 @@ class VisualChessRobotSimulator:
         self, plan: MovePlan, inventory: PhysicalInventory
     ) -> list[PlannedPath]:
         """Validate every transfer has a collision-free puck path (worker-safe)."""
-        physical_state = inventory.clone()
-        paths: list[PlannedPath] = []
-        for transfer in plan.transfers:
-            paths.append(
-                self.puck_planner.plan_transfer(
-                    physical_state,
-                    transfer.token_id,
-                    transfer.source,
-                    transfer.destination,
-                )
-            )
-            physical_state.move(transfer.token_id, transfer.destination)
-        return paths
+        return self.puck_planner.plan_transfers(inventory, plan.transfers)
 
     def _enqueue_plan(
         self,
@@ -484,7 +478,7 @@ class VisualChessRobotSimulator:
             if precomputed_paths is not None:
                 planned_path = precomputed_paths[index]
             else:
-                planned_path = self.puck_planner.plan_transfer(
+                planned_path = self.puck_planner.plan_transfer_with_detours(
                     physical_state,
                     transfer.token_id,
                     transfer.source,
