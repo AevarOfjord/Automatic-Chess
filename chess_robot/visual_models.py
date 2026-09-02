@@ -116,6 +116,7 @@ class VisualOptions:
     fullscreen: bool = False
     window_width: int = 1280
     window_height: int = 800
+    headless: bool = False
     # Control-board options
     auto_loop: bool = True  # after game over, auto-reset and continue
     show_paths: bool = True

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from chess_robot.visual_simulator import PygameRenderer, VisualChessRobotSimulator, VisualOptions
 
@@ -145,6 +148,34 @@ class VisualSimulatorTests(unittest.TestCase):
         simulator.skip_animation()
         self.assertIsNone(simulator.active_step)
         simulator.close()
+
+    def test_headless_record_writes_gif(self) -> None:
+        try:
+            from PIL import Image  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow is required for GIF recording")
+        os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+        simulator = VisualChessRobotSimulator(
+            options=VisualOptions(
+                seed=1,
+                max_plies=2,
+                speed=8.0,
+                auto_start=True,
+                use_engine=False,
+                window_width=800,
+                window_height=500,
+                headless=True,
+                auto_loop=False,
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "demo.gif"
+            PygameRenderer(simulator).record_gif(
+                str(output), duration_s=1.2, capture_fps=5.0, scale_width=320
+            )
+            self.assertTrue(output.is_file())
+            self.assertGreater(output.stat().st_size, 1000)
 
 
 if __name__ == "__main__":

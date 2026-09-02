@@ -1,16 +1,17 @@
 # Dual planar-3R chess robot
 #
 #   make install          create venv (if needed) and install requirements.txt
-#   make run              launch the visual simulator
+#   make run              launch the visual twin (random moves, no Stockfish)
 #   make test             run unit tests
 #   make firmware-sync    copy firmware/robot_ids.h into both sketch folders
+#   make record-gif       write Images/simulator.gif
 #
 # Make cannot leave a venv "activated" in your interactive shell. These targets
 # call venv's python/pip directly, which is the reliable equivalent.
 #
 # Works with GnuWin32 make on Windows and GNU make on Unix.
 
-.PHONY: install run test firmware-sync help
+.PHONY: install run test firmware-sync record-gif help
 
 ifeq ($(OS),Windows_NT)
     VENV_DIR   := venv
@@ -25,9 +26,10 @@ endif
 help:
 	@echo Targets:
 	@echo   make install         - create ./venv if missing, then pip install -r requirements.txt
-	@echo   make run             - ensure install, then launch: python -m chess_robot visual
+	@echo   make run             - ensure install, then launch the visual twin (random moves)
 	@echo   make test            - run unit tests with the venv interpreter
 	@echo   make firmware-sync   - copy firmware/robot_ids.h into both sketch folders
+	@echo   make record-gif      - write Images/simulator.gif from the headless twin
 
 # Create the virtual environment when the interpreter is missing.
 $(VENV_PY):
@@ -45,10 +47,14 @@ install: $(VENV_PY)
 	@echo To activate in cmd.exe:    venv\Scripts\activate.bat
 	@echo To activate in bash:       source venv/bin/activate
 
-# Launch the visual simulator (installs first so the venv is ready).
+# Launch the visual twin with random legal moves (no Stockfish required).
 run: install
 	@echo Launching visual simulator ...
-	"$(VENV_PY)" -m chess_robot visual
+	"$(VENV_PY)" -m chess_robot visual --random --seed 1
+
+record-gif: install
+	"$(VENV_PY)" -m pip install pillow
+	"$(VENV_PY)" -m chess_robot visual --record Images/simulator.gif --random --seed 1 --speed 6 --max-plies 8 --seconds 12 --width 960 --height 600
 
 test: install
 	"$(VENV_PY)" -m unittest discover -v

@@ -804,5 +804,17 @@ def run_visual_simulator(args: argparse.Namespace | None = None) -> None:
             options.window_width = max(800, int(width))
         if height is not None:
             options.window_height = max(500, int(height))
+        if getattr(args, "record", None):
+            options.headless = True
+            options.auto_start = True
+            options.auto_loop = False
+            options.use_engine = False
     simulator = VisualChessRobotSimulator(options=options)
-    PygameRenderer(simulator).run()
+    renderer = PygameRenderer(simulator)
+    record_path = getattr(args, "record", None) if args is not None else None
+    if record_path:
+        seconds = float(getattr(args, "seconds", 12.0) or 12.0)
+        path = renderer.record_gif(record_path, duration_s=seconds)
+        print(f"Wrote {path}")
+        return
+    renderer.run()

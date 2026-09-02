@@ -338,6 +338,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=800,
         help="window height in pixels when not fullscreen (default 800)",
     )
+    visual_parser.add_argument(
+        "--record",
+        help="write a headless GIF of the twin (requires Pillow) instead of opening a window",
+    )
+    visual_parser.add_argument(
+        "--seconds",
+        type=float,
+        default=12.0,
+        help="simulated seconds to capture when using --record (default 12)",
+    )
     visual_parser.set_defaults(function=visual_command)
 
     default_port = RobotConfig.from_env().serial_port

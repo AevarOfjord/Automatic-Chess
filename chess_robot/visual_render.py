@@ -77,6 +77,11 @@ class PygameRenderer:
         self.fullscreen = bool(opts.fullscreen)
         # Last windowed size so leaving fullscreen restores a normal window.
         self._windowed_size = (self.viewport.width, self.viewport.height)
+        if getattr(opts, "headless", False):
+            import os
+
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+            os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
         pygame.init()
         self.screen = self._create_display()
         pygame.display.set_caption("Chess Robot — Control Board")
@@ -102,7 +107,9 @@ class PygameRenderer:
     def _create_display(self):
         """Open a resizable window by default; optional exclusive fullscreen."""
         pygame = self.pygame
-        if self.fullscreen:
+        if getattr(self.sim.options, "headless", False):
+            flags = getattr(pygame, "HIDDEN", 0)
+        elif self.fullscreen:
             # Desktop-size fullscreen; keep viewport in sync with actual pixels.
             info = pygame.display.Info()
             w, h = info.current_w or self.viewport.width, info.current_h or self.viewport.height
@@ -206,6 +213,56 @@ class PygameRenderer:
         finally:
             self.sim.close()
             pygame.quit()
+
+    def record_gif(
+        self,
+        output: str,
+        *,
+        duration_s: float = 12.0,
+        capture_fps: float = 8.0,
+        scale_width: int = 720,
+        sim_hz: float = 30.0,
+    ) -> str:
+        """Advance the twin off-screen and write an animated GIF."""
+        try:
+            from PIL import Image
+        except ImportError as exc:
+            raise RuntimeError("GIF recording needs Pillow (`pip install pillow`).") from exc
+
+        pygame = self.pygame
+        dt = 1.0 / sim_hz
+        interval = max(1, round(sim_hz / capture_fps))
+        ticks = max(interval, int(duration_s * sim_hz))
+        frames: list = []
+        try:
+            for index in range(ticks):
+                pygame.event.pump()
+                self.sim.tick(dt)
+                if index % interval != 0:
+                    continue
+                self.draw()
+                raw = pygame.image.tobytes(self.screen, "RGB")
+                frame = Image.frombytes("RGB", self.screen.get_size(), raw)
+                if scale_width and frame.width > scale_width:
+                    height = max(1, round(frame.height * scale_width / frame.width))
+                    frame = frame.resize((scale_width, height), Image.Resampling.BILINEAR)
+                frames.append(frame.quantize(colors=64, method=Image.Quantize.MEDIANCUT))
+        finally:
+            self.sim.close()
+            pygame.quit()
+
+        if not frames:
+            raise RuntimeError("no frames captured")
+        delay_ms = max(20, int(1000 * interval / sim_hz))
+        frames[0].save(
+            output,
+            save_all=True,
+            append_images=frames[1:],
+            duration=delay_ms,
+            loop=0,
+            optimize=True,
+        )
+        return output
 
     def _column_at(self, pos: tuple[int, int]) -> str | None:
         for name, rect in self._col_rects.items():
