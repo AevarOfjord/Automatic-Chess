@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import threading
+from collections.abc import Callable
 
 from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
@@ -14,8 +15,16 @@ from .transport import GatewayTransport, MockGatewayTransport, SerialGatewayTran
 log = get_logger("hardware")
 
 
+# Fault detail the arm firmware sends when it has no idea where the arm is.
+POSITION_UNKNOWN = "position unknown"
+
+
 class MotionFault(RuntimeError):
     pass
+
+
+class PositionUnknownFault(MotionFault):
+    """The arm lost servo power, so it must be confirmed at rest before it moves."""
 
 
 class DualArmHardware:
@@ -27,6 +36,7 @@ class DualArmHardware:
         transport: GatewayTransport | None = None,
         use_mock: bool = True,
         allow_force_path: bool = False,
+        confirm_at_rest: Callable[[ArmId], bool] | None = None,
     ) -> None:
         self.config = config or RobotConfig()
         self.layout = BoardLayout(self.config)
@@ -36,14 +46,15 @@ class DualArmHardware:
             else SerialGatewayTransport(self.config.serial_port, self.config.serial_baudrate)
         )
         self.allow_force_path = allow_force_path
+        self.confirm_at_rest = confirm_at_rest
         self.journal = CommandJournal(self.config.journal_path)
         self.workspace_lock = threading.Lock()
         self.last_pose: dict[ArmId, JointPose | None] = {ArmId.WHITE: None, ArmId.BLACK: None}
         self.parked: dict[ArmId, bool] = {ArmId.WHITE: False, ArmId.BLACK: False}
         self.trajectory_planner = PuckTrajectoryPlanner(self.config, self.layout)
 
-    def _send(self, command: ArmCommand) -> ArmResponse:
-        attempts = 1 + max(0, self.config.command_retries)
+    def _send(self, command: ArmCommand, *, retry: bool = True) -> ArmResponse:
+        attempts = 1 + max(0, self.config.command_retries) if retry else 1
         last_error = "no attempts executed"
         for attempt in range(attempts):
             active = (
@@ -61,6 +72,8 @@ class DualArmHardware:
                 f"{response.detail or response.status.value}"
             )
             log.warning("command failed (attempt %s/%s): %s", attempt + 1, attempts, last_error)
+            if response.detail == POSITION_UNKNOWN:
+                raise PositionUnknownFault(f"{last_error}; home the arm first")
             # Retry transient gateway timeouts only; permanent faults fail immediately.
             if "timeout" not in (response.detail or "").lower():
                 break
@@ -143,7 +156,20 @@ class DualArmHardware:
             raise direct_error
 
     def home(self, arm: ArmId) -> None:
-        self._send(ArmCommand(arm, Action.HOME))
+        """Home an arm, asking the operator to confirm its pose if it lost power.
+
+        Hobby servos cannot report where they are, and they jump to their target
+        at full speed when powered. Only a person can say the arm is at rest.
+        """
+        try:
+            self._send(ArmCommand(arm, Action.HOME))
+        except PositionUnknownFault as exc:
+            if self.confirm_at_rest is None or not self.confirm_at_rest(arm):
+                raise MotionFault(
+                    f"{arm.value} was not confirmed at its rest pose, so it stays unpowered"
+                ) from exc
+            # Never resent: after a timeout the arm may have been moved again.
+            self._send(ArmCommand(arm, Action.HOME, {"at_rest": True}), retry=False)
         self.last_pose[arm] = None
         self.parked[arm] = False
 

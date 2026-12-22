@@ -13,8 +13,14 @@
  *
  * Identities: robot_ids.h. Set ARM_ID to "WHITE" or "BLACK" below before flash.
  *
- * Servos stay detached and the servo-rail enable pin stays LOW until HOME.
- * Give the arms a clear path, then send HOME from the PC.
+ * Startup: MG995s report no position, and a powered servo goes straight to its
+ * commanded angle at full speed. So the arm stays unpowered until someone places
+ * it at rest by hand and the PC sends HOME with {"at_rest": true}. Every loss of
+ * servo power (STOP, fault, e-stop, reset) needs that confirmation again.
+ *
+ * E-stop: a normally closed contact from ESTOP_PIN to GND. LOW = healthy; HIGH =
+ * pressed, unplugged, or broken wire. The button must also cut servo power
+ * itself; see docs/wiring.md.
  */
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -34,6 +40,7 @@
 static constexpr int J1_SERVO_PIN = 13;
 static constexpr int J2_SERVO_PIN = 25;
 static constexpr int J3_SERVO_PIN = 26;
+static constexpr int SERVO_PINS[3] = {J1_SERVO_PIN, J2_SERVO_PIN, J3_SERVO_PIN};
 static constexpr int ESTOP_PIN = 32;
 static constexpr int PICKUP_SENSOR_PIN = 33;
 static constexpr int MAGNET_PIN = 23;
@@ -43,6 +50,9 @@ static constexpr size_t MAX_PACKET_BYTES = 240;
 static constexpr size_t MAX_WAYPOINTS = 3;
 static constexpr size_t WAYPOINT_FIELDS = 6;
 static constexpr uint32_t MOTION_WATCHDOG_MS = 20000;
+static constexpr uint32_t ESTOP_FILTER_MS = 5;       // ignore shorter electrical blips
+static constexpr uint32_t PULSE_LEAD_MS = 40;        // two 50 Hz frames before power
+static constexpr uint32_t POWER_SETTLE_MS = 500;     // hold still after power arrives
 
 struct JointCal {
   int midUs;
@@ -60,6 +70,7 @@ static JointCal jointCal[3] = {
 };
 
 static constexpr float HOME_ANGLES[3] = {-45.0f, 0.0f, 90.0f};
+static constexpr float HOME_SLEW_DPS = 40.0f;
 static constexpr float SLEW_MIN_DPS = 20.0f;
 static constexpr float SLEW_MAX_DPS = 150.0f;
 static constexpr float ANGLE_EPSILON_DEG = 0.5f;
@@ -71,10 +82,14 @@ struct Waypoint {
   float slewDps;
 };
 
-enum MotionState { IDLE, MOVING, MAGNET_SETTLING, FAULTED };
+enum MotionState { IDLE, ENERGISING, MOVING, MAGNET_SETTLING, FAULTED };
 
 Servo servos[3];
 bool servosAttached = false;
+bool positionKnown = false;  // true only while the servos hold a commanded pose
+bool estopOpen = true;
+uint32_t estopChangedMs = 0;
+const char *faultDetail = "";
 MotionState state = IDLE;
 Waypoint waypoints[MAX_WAYPOINTS];
 size_t waypointCount = 0;
@@ -108,24 +123,44 @@ static void setServoRail(bool enabled) {
   digitalWrite(SERVO_ENABLE_PIN, enabled ? HIGH : LOW);
 }
 
-static void attachServosIfNeeded() {
-  if (servosAttached) {
-    setServoRail(true);
-    return;
-  }
-  setServoRail(true);
-  delay(20);
+static void attachServos() {
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);
   ESP32PWM::allocateTimer(2);
   ESP32PWM::allocateTimer(3);
-  const int pins[3] = {J1_SERVO_PIN, J2_SERVO_PIN, J3_SERVO_PIN};
+  servosAttached = true;
   for (int j = 0; j < 3; ++j) {
     servos[j].setPeriodHertz(50);
-    servos[j].attach(pins[j], jointCal[j].minUs, jointCal[j].maxUs);
+    servos[j].attach(SERVO_PINS[j], jointCal[j].minUs, jointCal[j].maxUs);
     writeJoint(j, currentDeg[j]);
   }
-  servosAttached = true;
+}
+
+// Cuts servo power and the magnet. The arm can now be pushed by hand, so its
+// position is unknown until someone confirms it is at rest again.
+static void powerDown() {
+  setServoRail(false);
+  digitalWrite(MAGNET_PIN, LOW);
+  if (servosAttached) {
+    for (int j = 0; j < 3; ++j) {
+      servos[j].detach();
+      pinMode(SERVO_PINS[j], OUTPUT);
+      digitalWrite(SERVO_PINS[j], LOW);
+    }
+  }
+  servosAttached = false;
+  positionKnown = false;
+}
+
+static void updateEstop() {
+  bool open = digitalRead(ESTOP_PIN) == HIGH;
+  uint32_t now = millis();
+  if (open == estopOpen) {
+    estopChangedMs = now;
+  } else if (now - estopChangedMs >= ESTOP_FILTER_MS) {
+    estopOpen = open;
+    estopChangedMs = now;
+  }
 }
 
 static void sendStatus(const char *id, const char *status, const char *detail = "") {
@@ -137,20 +172,16 @@ static void sendStatus(const char *id, const char *status, const char *detail = 
   JsonObject telemetry = response.createNestedObject("telemetry");
   telemetry["pickup"] = digitalRead(PICKUP_SENSOR_PIN) == LOW;
   telemetry["rail"] = digitalRead(SERVO_ENABLE_PIN) == HIGH;
+  telemetry["homed"] = positionKnown;
   char wire[MAX_PACKET_BYTES + 1];
   size_t length = serializeJson(response, wire, sizeof(wire));
   esp_now_send(GATEWAY_MAC, reinterpret_cast<uint8_t *>(wire), length);
 }
 
-static void holdServos() {
-  for (int j = 0; j < 3; ++j) writeJoint(j, currentDeg[j]);
-}
-
 static void enterFault(const char *detail) {
-  holdServos();
-  digitalWrite(MAGNET_PIN, LOW);
-  setServoRail(false);
+  powerDown();
   state = FAULTED;
+  faultDetail = detail;
   sendStatus(activeId, "FAULT", detail);
 }
 
@@ -201,10 +232,41 @@ static bool loadWaypoints(JsonVariantConst payload, bool single) {
 }
 
 static void loadHome() {
-  attachServosIfNeeded();
-  waypoints[0] = {HOME_ANGLES[0], HOME_ANGLES[1], HOME_ANGLES[2], SLEW_MAX_DPS};
+  waypoints[0] = {HOME_ANGLES[0], HOME_ANGLES[1], HOME_ANGLES[2], HOME_SLEW_DPS};
   waypointCount = 1;
-  beginMotion();
+  if (positionKnown) {
+    beginMotion();
+    return;
+  }
+  // Confirmed at rest: command that pose first, then let power arrive.
+  for (int j = 0; j < 3; ++j) currentDeg[j] = HOME_ANGLES[j];
+  attachServos();
+  state = ENERGISING;
+  stateStartedMs = millis();
+}
+
+static void updateEnergising() {
+  uint32_t elapsed = millis() - stateStartedMs;
+  if (elapsed >= PULSE_LEAD_MS + POWER_SETTLE_MS) {
+    positionKnown = true;
+    beginMotion();
+  } else if (elapsed >= PULSE_LEAD_MS) {
+    setServoRail(true);
+  }
+}
+
+// Returns why a command must not run now, or nullptr when it may.
+static const char *refusalReason(const char *action, bool atRest) {
+  if (strcmp(action, "STOP") == 0) return nullptr;
+  if (estopOpen) return "emergency stop";
+  if (state == ENERGISING) return "arm busy";
+  bool home = strcmp(action, "HOME") == 0;
+  bool moves = home || strcmp(action, "PARK") == 0 || strcmp(action, "EXECUTE_TRAJECTORY") == 0;
+  if (moves && !positionKnown && !(home && atRest)) return "position unknown";
+  if (home) return nullptr;
+  if (state == FAULTED) return "home required after fault";
+  if (state != IDLE) return "arm busy";
+  return nullptr;
 }
 
 static bool advanceToward(const Waypoint &target, float maxStepDeg) {
@@ -246,14 +308,15 @@ static void handleCommand(const uint8_t *data, int length) {
     sendStatus(id, "ACCEPTED", "already executing");
     return;
   }
-  if (state != IDLE && strcmp(action, "STOP") != 0 && strcmp(action, "STATUS") != 0
-      && strcmp(action, "HOME") != 0) {
-    sendStatus(id, "FAULT", "arm busy");
+  if (strcmp(action, "STATUS") == 0) {
+    if (estopOpen) sendStatus(id, "FAULT", "emergency stop");
+    else if (state == FAULTED) sendStatus(id, "FAULT", faultDetail);
+    else sendStatus(id, "DONE");
     return;
   }
-
-  if (strcmp(action, "STATUS") == 0) {
-    sendStatus(id, state == FAULTED ? "FAULT" : "DONE");
+  const char *refusal = refusalReason(action, document["payload"]["at_rest"].as<bool>());
+  if (refusal != nullptr) {
+    sendStatus(id, "FAULT", refusal);
     return;
   }
   strncpy(activeId, id, sizeof(activeId) - 1);
@@ -261,16 +324,12 @@ static void handleCommand(const uint8_t *data, int length) {
   sendStatus(activeId, "ACCEPTED");
 
   if (strcmp(action, "STOP") == 0) {
-    holdServos();
-    digitalWrite(MAGNET_PIN, LOW);
-    setServoRail(false);
+    powerDown();
     state = IDLE;
     finishCommand();
   } else if (strcmp(action, "HOME") == 0) {
     state = IDLE;
     loadHome();
-  } else if (state == FAULTED) {
-    sendStatus(activeId, "FAULT", "home required after fault");
   } else if (strcmp(action, "SET_MAGNET") == 0) {
     digitalWrite(MAGNET_PIN, document["payload"]["on"].as<bool>() ? HIGH : LOW);
     magnetSettleMs = document["payload"]["settle_ms"] | 40;
@@ -284,11 +343,9 @@ static void handleCommand(const uint8_t *data, int length) {
       sendStatus(activeId, "STARTED");
     }
   } else if (strcmp(action, "EXECUTE_TRAJECTORY") == 0) {
-    attachServosIfNeeded();
     if (loadWaypoints(document["payload"], false)) beginMotion();
     else enterFault("invalid trajectory");
   } else if (strcmp(action, "PARK") == 0) {
-    attachServosIfNeeded();
     if (loadWaypoints(document["payload"], true)) beginMotion();
     else enterFault("invalid park target");
   } else {
@@ -329,6 +386,11 @@ void setup() {
   pinMode(SERVO_ENABLE_PIN, OUTPUT);
   digitalWrite(MAGNET_PIN, LOW);
   setServoRail(false);
+  for (int pin : SERVO_PINS) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  estopOpen = digitalRead(ESTOP_PIN) == HIGH;
 
 #if defined(ROBOT_IDS_PLACEHOLDERS) && ROBOT_IDS_PLACEHOLDERS
   Serial.println("WARNING: placeholder MACs in robot_ids.h");
@@ -337,13 +399,15 @@ void setup() {
   WiFi.mode(WIFI_STA);
   if (esp_now_init() != ESP_OK || !addGatewayPeer()) {
     state = FAULTED;
+    faultDetail = "radio setup failed";
     return;
   }
   esp_now_register_recv_cb(onCommand);
 }
 
 void loop() {
-  if (digitalRead(ESTOP_PIN) == LOW && state != FAULTED) {
+  updateEstop();
+  if (estopOpen && state != FAULTED) {
     enterFault("emergency stop");
   }
 
@@ -357,7 +421,9 @@ void loop() {
     handleCommand(local, length);
   }
 
-  if (state == MOVING) {
+  if (state == ENERGISING) {
+    updateEnergising();
+  } else if (state == MOVING) {
     uint32_t now = millis();
     if (now - stateStartedMs > MOTION_WATCHDOG_MS) {
       enterFault("motion watchdog");
