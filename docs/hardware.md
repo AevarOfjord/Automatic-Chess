@@ -26,12 +26,23 @@ PC  --USB serial JSON-->  ESP32 Gateway  --ESP-NOW-->  WHITE arm ESP32
 
 1. Set unique Wi‑Fi MACs in `firmware/robot_ids.h` (or `robot_ids.local.h`) and run `make firmware-sync`.
 2. Flash `firmware/esp32_arm_receiver/` once with `#define ARM_ID "WHITE"`, once with `"BLACK"`. See [firmware/README.md](../firmware/README.md).
-3. Confirm the three servo signal pins, e-stop, magnet driver, pickup sensor, and **servo-rail enable (GPIO 27)** match the sketch. **No homing switches** — MG995 servos are absolute-position, so there is no homing sweep. Servos stay detached until `HOME`.
+3. Confirm the three servo signal pins, e-stop, magnet driver, pickup sensor, and **servo-rail enable (GPIO 27)** match the sketch. **No homing switches** — MG995 servos are absolute-position, so there is no homing sweep. Servos stay detached until a confirmed `HOME`.
 4. Calibrate the per-joint angle→microsecond map (`jointCal` `midUs` / `usPerDeg` / `dir` in the arm sketch) so a commanded logical joint angle lands on the true mechanical angle. The home pose in the sketch (`HOME_ANGLES`) must match `home_*` in `chess_robot/config.py`.
 5. Park poses and base positions in `chess_robot/config.py` must match the physical table (**640 × 400 mm**, 50 mm cells plus 20 mm rack gaps).
 6. Default arm geometry is a **planar 3R** with unequal links **200 / 160 / 180 mm**, bases **55 mm** off the outer edge of the first grid row, and **180°** joint windows per MG995-class servo.
 
-**Servos do not move on power-up.** GPIO 27 (servo-rail enable) stays LOW and the PWM outputs stay detached until the PC sends `HOME`. Give the arms a clear path, then home. E-stop cuts GPIO 27 and the magnet.
+### Startup and emergency stop
+
+**Place each arm at rest by hand before homing it.** MG995 servos cannot report where they are, and a powered servo goes to its target at full speed. The arm therefore stays unpowered until you confirm it is in the rest pose:
+
+- first two links in one straight line along the outside of the long table edge
+- last link bent 90° around the short edge
+
+`home` and `run` ask for this whenever an arm has lost servo power: after power-up, `STOP`, a fault, or the emergency stop. Type `yes` only once the arm is in place and your hands are clear. The firmware cannot check your answer: the arm will jump to the rest pose from wherever it really is. While an arm stays powered, homing it again moves slowly and does not ask.
+
+The first time you power a servo, leave its link off. Its rest angle is not known to be right until the horn is fitted (see [wiring](wiring.md#8-bring-up-order-electrical)).
+
+The emergency stop is a normally closed button that cuts servo power itself and also tells both ESP32s. A broken wire counts as a press. See [wiring](wiring.md#emergency-stop).
 
 ### Grid labels (mark these on the table)
 
@@ -98,11 +109,12 @@ Vision verifies **occupancy**, not piece identity. The PC inventory remains auth
 3. Visual twin: `python -m chess_robot visual --random --paused`
 4. Mock stack: `python -m chess_robot simulate --random --games 1 --max-plies 20`
 5. Confirm the radio link: `python -m chess_robot status --port COMx` (both arms should report `DONE`).
-6. Home both arms with no pieces on the board: `python -m chess_robot home --port COMx`.
-7. Nudge one joint a few degrees and watch it: `python -m chess_robot jog --port COMx --arm white --joint shoulder --deg 5`.
-8. Magnet check: `python -m chess_robot magnet --port COMx --arm white --state on` then `--state off`.
-9. Single supervised transfer of one known puck: `python -m chess_robot transfer --port COMx --arm white --from board:e2 --to board:e4`.
-10. Only then: `python -m chess_robot run --port COMx`.
+6. Test the emergency stop: press it and check that `status` reports `emergency stop` for both arms. Release it.
+7. With no pieces on the board, place both arms at rest and home them: `python -m chess_robot home --port COMx`. Press the emergency stop once while homed and check that the arms go limp, then home again.
+8. Nudge one joint a few degrees and watch it: `python -m chess_robot jog --port COMx --arm white --joint shoulder --deg 5`.
+9. Magnet check: `python -m chess_robot magnet --port COMx --arm white --state on` then `--state off`.
+10. Single supervised transfer of one known puck: `python -m chess_robot transfer --port COMx --arm white --from board:e2 --to board:e4`.
+11. Only then: `python -m chess_robot run --port COMx`.
 
 Any bring-up command accepts `--mock` to dry-run the exact sequence with no hardware attached.
 

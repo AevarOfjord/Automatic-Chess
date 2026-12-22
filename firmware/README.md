@@ -33,10 +33,12 @@ flash, then change to `"BLACK"` and flash the other board. `GATEWAY_MAC` must ma
 
 | GPIO | Role |
 |------|------|
-| 32 | E-stop (LOW = pressed) |
+| 32 | E-stop, normally closed to GND (LOW = healthy, HIGH = pressed or broken wire) |
 | 23 | Magnet driver |
 | 27 | **SERVO_ENABLE** — HIGH enables the 5–6 V servo rail via MOSFET/relay |
 
-Servos stay detached and GPIO 27 stays LOW until the PC sends `HOME`. E-stop and `STOP` drop the rail and the magnet. A 20 s motion watchdog faults a stuck trajectory.
+Servos stay detached and GPIO 27 stays LOW until the PC sends `HOME` with `{"at_rest": true}`, which it does only after a person confirms the arm is in the rest pose. E-stop, `STOP`, and faults drop the rail and the magnet, and the arm then needs that confirmation again. A 20 s motion watchdog faults a stuck trajectory.
 
-Wire GPIO 27 to a high-side switch on the servo PSU. Do not power servos from the ESP32 5 V pin.
+Flash both arms and update the PC software together: an older PC version cannot home arms running this firmware.
+
+Wire GPIO 27 and the emergency stop as shown in [wiring](../docs/wiring.md#emergency-stop). The button must cut servo power without the ESP32. Do not power servos from the ESP32 5 V pin.

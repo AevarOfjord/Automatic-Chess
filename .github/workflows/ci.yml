@@ -32,7 +32,7 @@ jobs:
       - name: Ruff
         run: ruff check chess_robot tests
 
-      - name: Unit tests
+      - name: Unit tests (also runs the arm firmware on the host with g++)
         run: python -m unittest discover -v
 
       - name: Reachability check

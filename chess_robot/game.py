@@ -9,7 +9,7 @@ from typing import Callable, Protocol
 import chess
 import chess.engine
 
-from .config import RobotConfig
+from .config import ArmId, RobotConfig
 from .hardware import DualArmHardware, MotionFault
 from .inventory import PhysicalInventory
 from .logging_config import get_logger
@@ -111,10 +111,14 @@ class GameManager:
         seed: int | None = None,
         render_callback: Callable[[chess.Board], None] | None = None,
         allow_force_path: bool = False,
+        confirm_at_rest: Callable[[ArmId], bool] | None = None,
     ) -> None:
         self.config = config or RobotConfig()
         self.hardware = hardware or DualArmHardware(
-            self.config, use_mock=use_mock_hardware, allow_force_path=allow_force_path
+            self.config,
+            use_mock=use_mock_hardware,
+            allow_force_path=allow_force_path,
+            confirm_at_rest=confirm_at_rest,
         )
         self.vision = vision or BoardVision(use_mock=use_mock_hardware)
         self.inventory = PhysicalInventory()

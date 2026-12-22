@@ -21,6 +21,21 @@ from .vision import BoardVision
 from .visual_simulator import run_visual_simulator
 
 
+def confirm_at_rest(arm: ArmId) -> bool:
+    """Ask the person at the table whether an unpowered arm is at its rest pose."""
+    print(
+        f"{arm.value}: servo power is off, so the arm's position is unknown.\n"
+        "  Place it by hand in the rest pose: the first two links in one straight line\n"
+        "  along the outside of the long table edge, the last link bent 90 degrees\n"
+        "  around the short edge. Then take your hands away.\n"
+        "  If it is not in that pose, it will jump there at full speed."
+    )
+    try:
+        return input(f"  Is the {arm.value} arm at rest? Type yes to power it: ").strip().lower() == "yes"
+    except EOFError:
+        return False
+
+
 def reachability_command(_args: argparse.Namespace) -> int:
     report = validate_layout(RobotConfig.from_env())
     failures = list(unreachable(report))
@@ -60,6 +75,7 @@ def manager_from_args(args: argparse.Namespace, mock: bool) -> GameManager:
         engine_path=getattr(args, "engine", "stockfish.exe"),
         seed=getattr(args, "seed", None),
         allow_force_path=getattr(args, "force_path", False),
+        confirm_at_rest=confirm_at_rest,
     )
 
 
@@ -105,7 +121,11 @@ def hardware_from_args(args: argparse.Namespace) -> DualArmHardware:
     config = RobotConfig.from_env()
     if getattr(args, "port", None):
         config = dataclasses.replace(config, serial_port=args.port)
-    return DualArmHardware(config=config, use_mock=getattr(args, "mock", False))
+    return DualArmHardware(
+        config=config,
+        use_mock=getattr(args, "mock", False),
+        confirm_at_rest=confirm_at_rest,
+    )
 
 
 def home_command(args: argparse.Namespace) -> int:
@@ -144,7 +164,8 @@ def status_command(args: argparse.Namespace) -> int:
                 print(f"{arm.value}: {response.status.value}{extra}{detail}")
             except MotionFault as exc:
                 all_ok = False
-                print(f"{arm.value}: NO RESPONSE ({exc})")
+                label = "NO RESPONSE" if "timeout" in str(exc) else "FAULT"
+                print(f"{arm.value}: {label} ({exc})")
     finally:
         hardware.close()
     return 0 if all_ok else 1
@@ -447,7 +468,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     configure_logging(verbose=getattr(args, "verbose", False))
-    return args.function(args)
+    try:
+        return args.function(args)
+    except MotionFault as exc:
+        print(f"Stopped: {exc}")
+        return 1
 
 
 if __name__ == "__main__":
