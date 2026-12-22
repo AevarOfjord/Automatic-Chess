@@ -32,7 +32,7 @@ Want Stockfish instead?
 
 ```powershell
 python setup_stockfish.py
-.\venv\Scripts\python.exe -m chess_robot visual --engine stockfish.exe
+.\venv\Scripts\python.exe -m chess_robot visual
 ```
 
 Keyboard: `Space` play/pause · `N` step · `S` skip · `R` reset · `L` auto-loop · `P` paths · `+/-` speed · `Esc` quit.
@@ -46,6 +46,7 @@ Most chess robots pick pieces up. These arms cannot. Every transfer is one magne
 - The twin moves the joints and lets the magnet follow, so a carry that strays is visible
 - One arm works; the other is parked (keep-out)
 - Blocked legal moves are skipped and counted, not forced through pieces
+- A missed piece is fetched again; a dropped or stuck one stops the arm (pickup sensor)
 - Mock hardware faults on a blocked corridor the same way real arms would (`--force-path` is chess-logic only)
 
 Promotion keeps the same physical pawn puck. Captures fill `W1…W16` / `B1…B16` in order.
@@ -121,10 +122,23 @@ python -m chess_robot transfer --arm white --from board:e2 --to board:e4
 python -m chess_robot precision-test --arm white --single-arm
 ```
 
+Then play:
+
+```powershell
+python -m chess_robot calibrate-camera
+python -m chess_robot check
+python -m chess_robot run --games 1
+```
+
+`check` tests the engine, the camera and both arms and says what is wrong. After a fault, `run`
+shows where every piece belongs and continues once you have put them back; `run --resume` does the
+same after a restart, also halfway through a board reset. Finished games are added to
+`runtime_data/games.pgn`, which any chess program opens.
+
 Run the [precision test](docs/hardware.md#precision-test-do-this-before-building-the-second-arm) on the first arm before building the second.
 
 Default geometry: **200 / 160 / 180 mm** links, 180° MG995 joints, 55 mm base setback.
 
 Docs: [architecture](docs/architecture.md) · [hardware](docs/hardware.md) · [wiring](docs/wiring.md) · [dimensions](docs/build_dimensions.md) · [faults](docs/fault_recovery.md)
 
-Env: `CHESS_ROBOT_PORT`, `CHESS_ROBOT_BAUD`, `CHESS_ROBOT_TIMEOUT_S`, `CHESS_ROBOT_RETRIES`, `CHESS_ROBOT_JOURNAL`.
+Env: `CHESS_ROBOT_PORT`, `CHESS_ROBOT_BAUD`, `CHESS_ROBOT_TIMEOUT_S`, `CHESS_ROBOT_RETRIES`, `CHESS_ROBOT_JOURNAL`, `CHESS_ROBOT_ENGINE`, `CHESS_ROBOT_TRAVEL_DPS`, `CHESS_ROBOT_CARRY_DPS`, `CHESS_ROBOT_PICKUP_SENSOR`, `CHESS_ROBOT_PICKUP_ATTEMPTS`.

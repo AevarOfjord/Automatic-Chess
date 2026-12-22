@@ -64,12 +64,6 @@ static void onArmData(const uint8_t *, const uint8_t *data, int length) {
 }
 #endif
 
-// Core 3.3 changed the first argument's type; this accepts both.
-template <typename Info>
-static void onSent(const Info *, esp_now_send_status_t status) {
-  sendResult = status == ESP_NOW_SEND_SUCCESS ? SEND_CONFIRMED : SEND_LOST;
-}
-
 static void transmit() {
   --attemptsLeft;
   lastSendMs = millis();
@@ -142,7 +136,11 @@ void setup() {
     return;
   }
   esp_now_register_recv_cb(onArmData);
-  esp_now_register_send_cb(onSent);
+  // Core 3.3 changed the first argument's type; `auto` accepts both. (The Arduino
+  // builder cannot handle a template function here.)
+  esp_now_register_send_cb([](auto *, esp_now_send_status_t status) {
+    sendResult = status == ESP_NOW_SEND_SUCCESS ? SEND_CONFIRMED : SEND_LOST;
+  });
   if (!addPeer(WHITE_ARM_MAC) || !addPeer(BLACK_ARM_MAC)) {
     emitGatewayFault("", "WHITE", "peer registration failed");
   }
