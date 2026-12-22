@@ -173,6 +173,20 @@ class ArmFirmwareSafetyTests(unittest.TestCase):
         events = self.play(*HOMED, f"pin {ESTOP} 1", "run 100", send("STATUS"), "run 10")
         self.assertEqual(self.statuses(events, "status"), [("FAULT", "emergency stop")])
 
+    # --- telemetry and lost replies ----------------------------------------
+
+    def test_status_reports_joint_angles_within_one_packet(self) -> None:
+        events = self.play(*HOMED, PARK, "run 3000", send("STATUS"), "run 10")
+        reply = [rest for _, kind, rest in events if kind == "status" and '"status"' in rest][-1]
+        self.assertEqual(json.loads(reply)["telemetry"]["deg"], [0, 90, 90])
+        self.assertLess(len(reply), 200)
+
+    def test_resending_a_finished_command_does_not_move_again(self) -> None:
+        events = self.play(*HOMED, PARK, "run 3000", PARK, "run 3000")
+        replies = self.statuses(events, "park")
+        self.assertEqual(replies[-2:], [("DONE", ""), ("DONE", "duplicate suppressed")])
+        self.assertEqual([status for status, _ in replies].count("STARTED"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,9 @@ class MockGatewayTransport(GatewayTransport):
             detail, self.fail_next = self.fail_next, None
             response = ArmResponse(command.command_id, command.arm, Status.FAULT, detail)
             log.warning("mock fault injected: %s %s", command.action.value, detail)
+            if "timeout" in detail:
+                # The command never arrived, so the arm has nothing to remember.
+                return response
         elif self.stopped and command.action not in {Action.HOME, Action.STATUS}:
             response = ArmResponse(command.command_id, command.arm, Status.FAULT, "arm is stopped")
         else:

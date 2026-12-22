@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import dataclasses
 import threading
 from collections.abc import Callable
 
@@ -8,7 +7,7 @@ from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
 from .inventory import PhysicalInventory
 from .logging_config import get_logger
-from .protocol import Action, ArmCommand, ArmResponse, CommandJournal, Status, new_command_id
+from .protocol import Action, ArmCommand, ArmResponse, CommandJournal, Status
 from .trajectory import PuckTrajectoryPlanner, TrajectoryPlanningError
 from .transport import GatewayTransport, MockGatewayTransport, SerialGatewayTransport
 
@@ -36,6 +35,7 @@ class DualArmHardware:
         transport: GatewayTransport | None = None,
         use_mock: bool = True,
         allow_force_path: bool = False,
+        installed_arms: tuple[ArmId, ...] = tuple(ArmId),
         confirm_at_rest: Callable[[ArmId], bool] | None = None,
     ) -> None:
         self.config = config or RobotConfig()
@@ -46,6 +46,9 @@ class DualArmHardware:
             else SerialGatewayTransport(self.config.serial_port, self.config.serial_baudrate)
         )
         self.allow_force_path = allow_force_path
+        # Arms that physically exist. Bring-up of the first arm must not wait for
+        # a second one that has not been built.
+        self.installed_arms = installed_arms
         self.confirm_at_rest = confirm_at_rest
         self.journal = CommandJournal(self.config.journal_path)
         self.workspace_lock = threading.Lock()
@@ -57,18 +60,15 @@ class DualArmHardware:
         attempts = 1 + max(0, self.config.command_retries) if retry else 1
         last_error = "no attempts executed"
         for attempt in range(attempts):
-            active = (
-                command
-                if attempt == 0
-                else dataclasses.replace(command, command_id=new_command_id())
-            )
-            self.journal.record("command", active)
-            response = self.transport.exchange(active, self.config.response_timeout_s)
+            # A retry keeps the same command id. If only the DONE reply was lost, the
+            # arm recognises the id and confirms instead of driving the move again.
+            self.journal.record("command", command)
+            response = self.transport.exchange(command, self.config.response_timeout_s)
             self.journal.record("response", response)
             if response.status is Status.DONE:
                 return response
             last_error = (
-                f"{active.arm.value} {active.action.value} failed: "
+                f"{command.arm.value} {command.action.value} failed: "
                 f"{response.detail or response.status.value}"
             )
             log.warning("command failed (attempt %s/%s): %s", attempt + 1, attempts, last_error)
@@ -125,6 +125,8 @@ class DualArmHardware:
 
     def ensure_parked(self, arm: ArmId) -> None:
         """Park an arm if it is not already near its park pose."""
+        if arm not in self.installed_arms:
+            return
         if not self._is_near_park(arm):
             self.park(arm)
 
@@ -174,8 +176,8 @@ class DualArmHardware:
         self.parked[arm] = False
 
     def home_all(self) -> None:
-        self.home(ArmId.WHITE)
-        self.home(ArmId.BLACK)
+        for arm in self.installed_arms:
+            self.home(arm)
         self.park_all()
 
     def park(self, arm: ArmId) -> None:
@@ -186,11 +188,11 @@ class DualArmHardware:
         self.parked[arm] = True
 
     def park_all(self) -> None:
-        self.park(ArmId.WHITE)
-        self.park(ArmId.BLACK)
+        for arm in self.installed_arms:
+            self.park(arm)
 
     def stop_all(self) -> None:
-        for arm in ArmId:
+        for arm in self.installed_arms:
             try:
                 self._send(ArmCommand(arm, Action.STOP))
             except MotionFault:
@@ -234,9 +236,20 @@ class DualArmHardware:
             self.ensure_parked(arm.opposite)
             self._trajectory(arm, [(pose, cfg.fixed_tool_z_mm)])
 
+    def _reported_pose(self, arm: ArmId) -> JointPose:
+        """Ask the arm for its joint angles (each CLI command starts without a pose)."""
+        telemetry = self.status(arm).telemetry
+        if telemetry.get("homed") is False:
+            raise MotionFault(f"{arm.value} position is unknown; home the arm first")
+        angles = telemetry.get("deg")
+        if isinstance(angles, list) and len(angles) == 3:
+            return JointPose(*(float(angle) for angle in angles))
+        log.warning("%s did not report joint angles; assuming it is at home", arm.value)
+        return self._home_pose(arm)
+
     def jog_joint(self, arm: ArmId, joint: str, delta_deg: float) -> JointPose:
-        """Nudge a single joint by ``delta_deg`` from the last commanded pose."""
-        base = self.last_pose[arm] or self._home_pose(arm)
+        """Nudge a single joint by ``delta_deg`` from where the arm is now."""
+        base = self.last_pose[arm] or self._reported_pose(arm)
         angles = {
             "shoulder": base.shoulder_deg,
             "elbow": base.elbow_deg,

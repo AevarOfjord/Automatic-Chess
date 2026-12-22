@@ -97,13 +97,41 @@ Tune the defaults only after measured pickup/release trials with
 
 ```powershell
 .\venv\Scripts\python.exe -m chess_robot calibrate-camera --output runtime_data/camera_calibration.npz
-.\venv\Scripts\python.exe -m chess_robot calibrate-camera --region table --corners runtime_data/table_corners.json --save-corners
-.\venv\Scripts\python.exe -m chess_robot calibrate-camera --chessboard 9x6 --region board
+.\venv\Scripts\python.exe -m chess_robot calibrate-camera --region table --save-corners runtime_data/table_corners.json
+.\venv\Scripts\python.exe -m chess_robot calibrate-camera --chessboard
 ```
 
-`--region board` maps the inner 8×8. `--region table` maps the full 640×400 mm grid including dead racks. Corners can be loaded from JSON or detected with `findChessboardCorners`.
+`--region board` maps the inner 8×8. `--region table` maps the full 640×400 mm grid including dead racks. Corners can be loaded again with `--corners runtime_data/table_corners.json`, or detected with `--chessboard` (8×8 board only).
+
+Light that changes evenly over a square is ignored, and a mismatch is checked three times before the game stops.
 
 Vision verifies **occupancy**, not piece identity. The PC inventory remains authoritative for which physical token is which.
+
+## Precision test (do this before building the second arm)
+
+The tightest slide on a full board leaves **5.4 mm** on each side of a 30 mm puck.
+This test shows whether the arm is precise enough for that, and calibrates it.
+It takes 36 readings.
+
+1. Print the targets at 100% and check the 100 mm line with a ruler:
+   `python -m chess_robot precision-test --sheet targets.pdf`
+2. Cut them out and tape each one down with its cross on the centre of its square,
+   `+y` pointing to Black's side. Remove all pieces.
+3. Fix a pointer (a pin or pen refill) under the centre of the magnet, just clear of the paper.
+4. Run `python -m chess_robot precision-test --port COMx --arm white --single-arm`
+   and type the `x y` position in millimetres at each stop.
+   Leave out `--single-arm` once both arms are built.
+
+The report separates two kinds of error:
+
+- **Scatter** differs from visit to visit. Software cannot remove it. Fix it with
+  more precise servos, less gear play, or smaller pucks; the report says which puck size would fit.
+- **A constant offset** is removed by calibration. The report prints a new `jointCal`
+  table for the arm sketch. Paste it, flash that arm only, and run the test again to confirm.
+  Each arm needs its own table.
+
+Readings are saved in `runtime_data/`; `--analyse FILE` prints the report again and
+`--puck-mm 25` shows it for another puck size. Practise without hardware using `--mock`.
 
 ## Safe first motion sequence
 
@@ -116,10 +144,12 @@ Vision verifies **occupancy**, not piece identity. The PC inventory remains auth
 7. With no pieces on the board, place both arms at rest and home them: `python -m chess_robot home --port COMx`. Press the emergency stop once while homed and check that the arms go limp, then home again.
 8. Nudge one joint a few degrees and watch it: `python -m chess_robot jog --port COMx --arm white --joint shoulder --deg 5`.
 9. Magnet check: `python -m chess_robot magnet --port COMx --arm white --state on` then `--state off`.
-10. Single supervised transfer of one known puck: `python -m chess_robot transfer --port COMx --arm white --from board:e2 --to board:e4`.
-11. Only then: `python -m chess_robot run --port COMx`.
+10. Run the [precision test](#precision-test-do-this-before-building-the-second-arm).
+11. Single supervised transfer of one known puck: `python -m chess_robot transfer --port COMx --arm white --from board:e2 --to board:e4`.
+12. Only then: `python -m chess_robot run --port COMx`.
 
 Any bring-up command accepts `--mock` to dry-run the exact sequence with no hardware attached.
+With only one arm built, add `--single-arm` to `jog`, `transfer` and `precision-test`.
 
 > Bring-up commands use straight-line motion with no obstacle avoidance — keep the board clear of other pieces during single-transfer tests.
 

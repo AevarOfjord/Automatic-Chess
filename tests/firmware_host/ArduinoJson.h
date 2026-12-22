@@ -147,6 +147,17 @@ class JsonVariant : public JsonVariantConst {
   void operator=(float v) { n_->kind = hostjson::Node::NUMBER; n_->number = v; }
 };
 
+class JsonArray : public JsonVariantConst {
+ public:
+  using JsonVariantConst::JsonVariantConst;
+  void add(double v) {
+    auto item = std::make_shared<hostjson::Node>();
+    item->kind = hostjson::Node::NUMBER;
+    item->number = v;
+    n_->items.push_back(item);
+  }
+};
+
 class JsonObject : public JsonVariantConst {
  public:
   using JsonVariantConst::JsonVariantConst;
@@ -160,6 +171,12 @@ class JsonObject : public JsonVariantConst {
     (*this)[key];
     hostjson::Ref child = n_->members.back().second;
     child->kind = hostjson::Node::OBJECT;
+    return child;
+  }
+  JsonArray createNestedArray(const char *key) {
+    (*this)[key];
+    hostjson::Ref child = n_->members.back().second;
+    child->kind = hostjson::Node::ARRAY;
     return child;
   }
   hostjson::Ref &node() { return n_; }

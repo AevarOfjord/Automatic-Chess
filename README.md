@@ -118,7 +118,10 @@ python -m chess_robot status
 python -m chess_robot home
 python -m chess_robot jog --arm white --joint shoulder --deg 5
 python -m chess_robot transfer --arm white --from board:e2 --to board:e4
+python -m chess_robot precision-test --arm white --single-arm
 ```
+
+Run the [precision test](docs/hardware.md#precision-test-do-this-before-building-the-second-arm) on the first arm before building the second.
 
 Default geometry: **200 / 160 / 180 mm** links, 180° MG995 joints, 55 mm base setback.
 

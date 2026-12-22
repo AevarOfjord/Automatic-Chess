@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import chess
@@ -27,6 +28,11 @@ class BoardVision:
     BOARD_SIZE_PX = 800
     TABLE_WIDTH_PX = 960
     TABLE_HEIGHT_PX = 600
+    # Cameras queue frames. After a long arm move the queue still holds pictures
+    # taken before the piece arrived, so drop them before looking.
+    STALE_FRAMES = 5
+    VERIFY_ATTEMPTS = 3
+    VERIFY_RETRY_S = 0.4
 
     def __init__(
         self,
@@ -179,6 +185,8 @@ class BoardVision:
             return self._injected_frame
         if self.cap is None:
             raise VisionError("camera is not active")
+        for _ in range(self.STALE_FRAMES):
+            self.cap.grab()
         ok, frame = self.cap.read()
         if not ok:
             raise VisionError("camera frame read failed")
@@ -230,54 +238,45 @@ class BoardVision:
         x1, y0 = to_px(right, top)
         return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
 
-    def _cell_occupied(self, current_gray: np.ndarray, reference_gray: np.ndarray, name: str) -> bool:
+    def _cell_occupied(self, current: np.ndarray, reference: np.ndarray, name: str) -> bool:
         x0, y0, x1, y1 = self._cell_rect_px(name)
         inset = max(2, min(x1 - x0, y1 - y0) // 10)
-        current_cell = current_gray[y0 + inset : y1 - inset, x0 + inset : x1 - inset]
-        reference_cell = reference_gray[y0 + inset : y1 - inset, x0 + inset : x1 - inset]
-        if current_cell.size == 0 or reference_cell.size == 0:
+        window = np.s_[y0 + inset : y1 - inset, x0 + inset : x1 - inset]
+        if current[window].size == 0:
             return False
-        score = float(np.mean(cv2.absdiff(current_cell, reference_cell)))
-        return score >= self.difference_threshold
+        difference = np.atleast_3d(current[window].astype(np.float32) - reference[window])
+        # A centred puck leaves the cell corners bare, so whatever changed there is
+        # lighting. Remove it before judging the middle.
+        size = max(2, min(difference.shape[:2]) // 6)
+        corners = np.stack(
+            [
+                np.median(difference[rows, cols], axis=(0, 1))
+                for rows in (np.s_[:size], np.s_[-size:])
+                for cols in (np.s_[:size], np.s_[-size:])
+            ]
+        )
+        difference -= np.median(corners, axis=0)
+        # Judge the strongest colour channel: a red puck on an equally bright green
+        # square is invisible in greyscale.
+        return float(np.abs(difference).mean(axis=(0, 1)).max()) >= self.difference_threshold
 
-    def detect_occupancy(self) -> set[str]:
-        """Occupied chess squares (a1…h8)."""
+    def _occupied_cells(self, names: list[str]) -> set[str]:
         if self.empty_reference is None:
             raise VisionError("capture an empty-board reference before detecting pieces")
         current = self.warped_board()
-        current_gray = cv2.cvtColor(current, cv2.COLOR_BGR2GRAY) if current.ndim == 3 else current
-        reference_gray = (
-            cv2.cvtColor(self.empty_reference, cv2.COLOR_BGR2GRAY)
-            if self.empty_reference.ndim == 3
-            else self.empty_reference
-        )
-        occupied: set[str] = set()
-        for square in chess.SQUARES:
-            name = chess.square_name(square)
-            if self._cell_occupied(current_gray, reference_gray, name):
-                occupied.add(name)
-        return occupied
+        return {name for name in names if self._cell_occupied(current, self.empty_reference, name)}
+
+    def detect_occupancy(self) -> set[str]:
+        """Occupied chess squares (a1…h8)."""
+        return self._occupied_cells([chess.square_name(square) for square in chess.SQUARES])
 
     def detect_rack_occupancy(self) -> set[str]:
         """Occupied dead-rack labels (W1…W16, B1…B16). Requires ``region="table"``."""
         if self.region != "table":
             return set()
-        if self.empty_reference is None:
-            raise VisionError("capture an empty-board reference before detecting pieces")
-        current = self.warped_board()
-        current_gray = cv2.cvtColor(current, cv2.COLOR_BGR2GRAY) if current.ndim == 3 else current
-        reference_gray = (
-            cv2.cvtColor(self.empty_reference, cv2.COLOR_BGR2GRAY)
-            if self.empty_reference.ndim == 3
-            else self.empty_reference
+        return self._occupied_cells(
+            [dead_label(arm, index) for arm in ArmId for index in range(DEAD_SLOTS_PER_ARM)]
         )
-        occupied: set[str] = set()
-        for arm in ArmId:
-            for index in range(DEAD_SLOTS_PER_ARM):
-                name = dead_label(arm, index)
-                if self._cell_occupied(current_gray, reference_gray, name):
-                    occupied.add(name)
-        return occupied
 
     def verify_expected(
         self, board: chess.Board, inventory: PhysicalInventory | None = None
@@ -289,6 +288,17 @@ class BoardVision:
             self.last_missing = set() if valid else set(expected)
             self.last_extra = set()
             return valid
+        # A passing hand or shadow must not end an unattended game, so a live
+        # camera gets a few looks. A real mismatch is still there on the last one.
+        attempts = self.VERIFY_ATTEMPTS if self.cap is not None else 1
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(self.VERIFY_RETRY_S)
+            if self._matches(expected, inventory):
+                return True
+        return False
+
+    def _matches(self, expected: set[str], inventory: PhysicalInventory | None) -> bool:
         actual = self.detect_occupancy()
         self.last_missing = expected - actual
         self.last_extra = actual - expected

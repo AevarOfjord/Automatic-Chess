@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import re
 from pathlib import Path
+
+import chess
 
 from .config import ArmId, RobotConfig
 from .game import (
@@ -17,8 +20,23 @@ from .geometry import unreachable, validate_layout
 from .geometry_optimizer import optimize_geometry, write_report
 from .hardware import DualArmHardware, MotionFault
 from .logging_config import configure_logging
-from .vision import BoardVision
+from .precision import (
+    DEFAULT_TARGETS,
+    Reading,
+    analyse,
+    format_calibration,
+    format_report,
+    load_readings,
+    plan_visits,
+    save_readings,
+    write_target_sheet,
+)
+from .trajectory import TrajectoryPlanningError
+from .vision import BoardVision, VisionError
 from .visual_simulator import run_visual_simulator
+
+
+GAME_STATE_PATH = Path("runtime_data/game_state.json")
 
 
 def confirm_at_rest(arm: ArmId) -> bool:
@@ -75,6 +93,7 @@ def manager_from_args(args: argparse.Namespace, mock: bool) -> GameManager:
         engine_path=getattr(args, "engine", "stockfish.exe"),
         seed=getattr(args, "seed", None),
         allow_force_path=getattr(args, "force_path", False),
+        state_path=None if mock else GAME_STATE_PATH,
         confirm_at_rest=confirm_at_rest,
     )
 
@@ -106,7 +125,19 @@ def simulate_command(args: argparse.Namespace) -> int:
 
 def run_command(args: argparse.Namespace) -> int:
     manager = manager_from_args(args, mock=False)
-    manager.run_endless(pause_s=args.pause)
+    try:
+        manager.run_endless(pause_s=args.pause, resume=args.resume)
+    except (MotionFault, TrajectoryPlanningError, VisionError, RuntimeError, OSError) as exc:
+        print(f"\nSTOPPED: {exc}\n")
+        if manager.resetting:
+            print("The board was being reset. Set up the starting position by hand, then start again.")
+        elif not manager.table_confirmed:
+            print("No piece was moved. The expected position is:\n")
+            print(manager.describe_position())
+        else:
+            print("Put the pieces back like this, then continue with `run --resume`:\n")
+            print(manager.describe_position())
+        return 1
     return 0
 
 
@@ -121,10 +152,12 @@ def hardware_from_args(args: argparse.Namespace) -> DualArmHardware:
     config = RobotConfig.from_env()
     if getattr(args, "port", None):
         config = dataclasses.replace(config, serial_port=args.port)
+    installed = tuple(_arms_from_arg(args.arm)) if getattr(args, "single_arm", False) else tuple(ArmId)
     return DualArmHardware(
         config=config,
         use_mock=getattr(args, "mock", False),
         confirm_at_rest=confirm_at_rest,
+        installed_arms=installed,
     )
 
 
@@ -213,6 +246,98 @@ def transfer_command(args: argparse.Namespace) -> int:
     finally:
         hardware.close()
     return 0
+
+
+def _ask_reading(prompt: str) -> tuple[float, float] | str:
+    """Read ``x y`` in millimetres, or the single letters ``s`` (skip) / ``q`` (finish)."""
+    while True:
+        try:
+            answer = input(prompt).strip().lower()
+        except EOFError:
+            return "q"
+        if answer in {"s", "q"}:
+            return answer
+        # Commas may be decimal commas or separators, so only accept them when unambiguous.
+        parts = answer.split()
+        if len(parts) == 2:
+            parts = [part.replace(",", ".") for part in parts]
+            if all(re.fullmatch(r"[+-]?\d+(\.\d+)?", part) for part in parts):
+                return float(parts[0]), float(parts[1])
+        print("  Type two numbers separated by a space, such as: 1.5 -2")
+
+
+def _print_precision(arm: ArmId, readings: list[Reading], puck_mm: float | None) -> int:
+    try:
+        report = analyse(RobotConfig.from_env(), arm, readings, puck_mm)
+    except ValueError as exc:
+        print(f"No result: {exc}")
+        return 1
+    print("\n" + format_report(report))
+    # Below a millimetre the fit chases reading errors, not the servos.
+    gain_mm = report.total_p95_mm - (report.calibrated_p95_mm or report.total_p95_mm)
+    if report.fit is not None and gain_mm >= 1.0:
+        print("\n" + format_calibration(arm, report.fit))
+    return 0
+
+
+def precision_command(args: argparse.Namespace) -> int:
+    if args.analyse:
+        arm, readings = load_readings(Path(args.analyse))
+        return _print_precision(arm, readings, args.puck_mm)
+    targets = tuple(args.targets)
+    if args.sheet:
+        write_target_sheet(Path(args.sheet), targets)
+        print(f"Wrote {args.sheet}. Print it at 100% and check that the ruler line is 100 mm.")
+        return 0
+
+    arm = _arms_from_arg(args.arm)[0]
+    output = Path(args.output or f"runtime_data/precision_{args.arm}.json")
+    hardware = hardware_from_args(args)
+    readings = []
+    try:
+        visits = plan_visits(hardware.config, arm, targets, args.visits)
+        print(
+            f"{len(visits)} stops: {len(targets)} targets, {args.visits} visits each.\n"
+            "Before you start:\n"
+            "  - Tape each printed target down with its cross exactly on the square's centre.\n"
+            "  - Fix a pointer under the centre of the magnet, just clear of the paper.\n"
+            "  - Remove all pieces and keep a hand on the emergency stop.\n"
+            "At each stop, read where the pointer is: x (towards file h), then y (towards Black)."
+        )
+        if input("Press Enter to home the arm and start, or q to cancel: ").strip().lower() == "q":
+            return 1
+        hardware.home(arm)
+        for number, visit in enumerate(visits, start=1):
+            hardware.move_to_pose(arm, visit.approach_pose)
+            hardware.move_to_pose(arm, visit.pose)
+            answer = _ask_reading(
+                f"[{number}/{len(visits)}] {visit.target}  x y in mm (s = skip, q = finish): "
+            )
+            if answer == "q":
+                break
+            if isinstance(answer, str):
+                continue
+            readings.append(Reading(visit.target, visit.approach, visit.pose, *answer))
+            save_readings(output, arm, readings)
+        hardware.park(arm)
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped early.")
+    except (MotionFault, ValueError) as exc:
+        print(f"\n{arm.value}: test stopped ({exc})")
+    finally:
+        hardware.close()
+    if not readings:
+        print("No readings were taken.")
+        return 1
+    print(f"\nReadings saved to {output}")
+    return _print_precision(arm, readings, args.puck_mm)
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
 
 
 def calibrate_command(args: argparse.Namespace) -> int:
@@ -380,6 +505,11 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--pause", type=float, default=2.0)
     run_parser.add_argument("--seed", type=int)
     run_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue the game that was interrupted (put the pieces back first)",
+    )
+    run_parser.add_argument(
         "--vision-region",
         choices=["board", "table"],
         default="board",
@@ -412,6 +542,13 @@ def build_parser() -> argparse.ArgumentParser:
     calibrate_parser.set_defaults(function=calibrate_command)
 
     # —— Supervised hardware bring-up commands ——
+    def add_single_arm_arg(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--single-arm",
+            action="store_true",
+            help="the other arm is not built yet: do not try to park it",
+        )
+
     def add_hardware_args(sub: argparse.ArgumentParser, *, arm_default: str = "both") -> None:
         sub.add_argument("--port", default=default_port, help="gateway serial port")
         sub.add_argument(
@@ -444,6 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_hardware_args(jog_parser, arm_default="white")
     jog_parser.add_argument("--joint", choices=["shoulder", "elbow", "wrist"], required=True)
     jog_parser.add_argument("--deg", type=float, required=True, help="signed angle delta in degrees")
+    add_single_arm_arg(jog_parser)
     jog_parser.set_defaults(function=jog_command)
 
     magnet_parser = subparsers.add_parser("magnet", help="toggle the electromagnet (supervised)")
@@ -461,7 +599,38 @@ def build_parser() -> argparse.ArgumentParser:
     transfer_parser.add_argument(
         "--to", dest="destination", required=True, help="destination location, e.g. board:e4"
     )
+    add_single_arm_arg(transfer_parser)
     transfer_parser.set_defaults(function=transfer_command)
+
+    precision_parser = subparsers.add_parser(
+        "precision-test", help="measure how precisely one arm places its magnet"
+    )
+    precision_parser.add_argument("--port", default=default_port, help="gateway serial port")
+    precision_parser.add_argument(
+        "--mock", action="store_true", help="practise the test with no hardware"
+    )
+    precision_parser.add_argument("--arm", choices=["white", "black"], default="white")
+    add_single_arm_arg(precision_parser)
+    precision_parser.add_argument(
+        "--visits", type=_positive_int, default=6, help="visits per target (default 6)"
+    )
+    precision_parser.add_argument(
+        "--targets",
+        nargs="+",
+        choices=chess.SQUARE_NAMES,
+        metavar="SQUARE",
+        default=list(DEFAULT_TARGETS),
+        help=f"squares to measure (default: {' '.join(DEFAULT_TARGETS)})",
+    )
+    precision_parser.add_argument("--puck-mm", type=float, help="puck diameter (default 30)")
+    precision_parser.add_argument("--output", help="where to save the readings (JSON)")
+    precision_parser.add_argument(
+        "--sheet", metavar="PDF", help="only write the printable targets to this PDF"
+    )
+    precision_parser.add_argument(
+        "--analyse", metavar="JSON", help="only re-analyse readings saved earlier"
+    )
+    precision_parser.set_defaults(function=precision_command)
     return parser
 
 

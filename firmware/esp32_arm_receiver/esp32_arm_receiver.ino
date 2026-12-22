@@ -164,7 +164,7 @@ static void updateEstop() {
 }
 
 static void sendStatus(const char *id, const char *status, const char *detail = "") {
-  StaticJsonDocument<224> response;
+  StaticJsonDocument<384> response;
   response["id"] = id;
   response["arm"] = ARM_ID;
   response["status"] = status;
@@ -173,6 +173,9 @@ static void sendStatus(const char *id, const char *status, const char *detail = 
   telemetry["pickup"] = digitalRead(PICKUP_SENSOR_PIN) == LOW;
   telemetry["rail"] = digitalRead(SERVO_ENABLE_PIN) == HIGH;
   telemetry["homed"] = positionKnown;
+  // Commanded joint angles, so a new PC session knows where the arm is.
+  JsonArray deg = telemetry.createNestedArray("deg");
+  for (int j = 0; j < 3; ++j) deg.add(lroundf(currentDeg[j] * 10.0f) / 10.0);
   char wire[MAX_PACKET_BYTES + 1];
   size_t length = serializeJson(response, wire, sizeof(wire));
   esp_now_send(GATEWAY_MAC, reinterpret_cast<uint8_t *>(wire), length);
