@@ -3,6 +3,9 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import serial
 
 from chess_robot.config import ArmId, RobotConfig
 from chess_robot.hardware import DualArmHardware, MotionFault
@@ -150,7 +153,7 @@ class SerialTransportTests(unittest.TestCase):
         match = ArmResponse(
             command.command_id, ArmId.WHITE, Status.DONE, telemetry={"pickup": True}
         ).to_wire()
-        fake = FakeSerial([noise, stale, match])
+        fake = FakeSerial([noise, b"12\n", stale, match])
         transport = SerialGatewayTransport("COMX", serial_obj=fake)
         response = transport.exchange(command, timeout_s=1.0)
         self.assertIs(response.status, Status.DONE)
@@ -164,6 +167,16 @@ class SerialTransportTests(unittest.TestCase):
         response = transport.exchange(command, timeout_s=0.05)
         self.assertIs(response.status, Status.FAULT)
         self.assertIn("timeout", response.detail)
+
+
+    def test_unplugged_cable_becomes_a_fault(self) -> None:
+        fake = FakeSerial([])
+        fake.write = mock.Mock(side_effect=serial.SerialException("device disconnected"))
+        transport = SerialGatewayTransport("COMX", serial_obj=fake)
+        with self.assertRaisesRegex(MotionFault, "USB connection lost"):
+            DualArmHardware(
+                RobotConfig(journal_path=Path(tempfile.mkdtemp()) / "j.jsonl"), transport=transport
+            ).home(ArmId.WHITE)
 
 
 class BringUpPrimitiveTests(unittest.TestCase):

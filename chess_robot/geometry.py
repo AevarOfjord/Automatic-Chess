@@ -24,7 +24,7 @@ class JointPose:
     elbow_deg: float
     wrist_deg: float = 0.0
 
-    def as_wire(self, z_mm: float, speed: int = 2400, acceleration: int = 1200) -> list[float | int]:
+    def as_wire(self, z_mm: float, speed: int = 90, acceleration: int = 0) -> list[float | int]:
         return [
             round(self.shoulder_deg, 3),
             round(self.elbow_deg, 3),

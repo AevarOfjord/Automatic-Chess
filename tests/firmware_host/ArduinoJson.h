@@ -1,5 +1,6 @@
 // Small subset of the ArduinoJson 6 API, enough to run the arm sketch on a PC.
 #pragma once
+#include "Arduino.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -198,4 +199,14 @@ size_t serializeJson(StaticJsonDocument<N> &doc, char *out, size_t size) {
   std::string text = hostjson::dump(*doc.node());
   snprintf(out, size, "%s", text.c_str());
   return strlen(out);
+}
+
+template <size_t N>
+bool deserializeJson(StaticJsonDocument<N> &doc, const char *data, size_t length) {
+  return deserializeJson(doc, reinterpret_cast<const uint8_t *>(data), static_cast<int>(length));
+}
+
+template <size_t N>
+void serializeJson(StaticJsonDocument<N> &doc, HostSerial &) {
+  printf("%s", hostjson::dump(*doc.node()).c_str());
 }

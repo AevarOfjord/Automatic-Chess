@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #define LOW 0
 #define HIGH 1
@@ -30,7 +31,18 @@ inline void digitalWrite(int pin, int value) {
 }
 
 struct HostSerial {
+  std::string input;  // bytes waiting to be read, as if sent over USB
   void begin(int) {}
-  void println(const char *) {}
+  int available() { return static_cast<int>(input.size()); }
+  int read() {
+    if (input.empty()) return -1;
+    char first = input[0];
+    input.erase(0, 1);
+    return first;
+  }
+  void println(const char *text = "") { printf("%s\n", text); }
+  void write(const uint8_t *data, int length) { fwrite(data, 1, length, stdout); }
+  template <typename... Args>
+  void printf(const char *format, Args... args) { ::printf(format, args...); }
 };
 inline HostSerial Serial;

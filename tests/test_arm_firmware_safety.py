@@ -51,6 +51,8 @@ class ArmFirmwareSafetyTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         events = []
         for line in out.stdout.splitlines():
+            if not line[:1].isdigit():
+                continue  # serial monitor text, such as the board's address
             when, kind, rest = line.split(" ", 2)
             events.append((int(when), kind, rest))
         return events
@@ -180,6 +182,21 @@ class ArmFirmwareSafetyTests(unittest.TestCase):
         reply = [rest for _, kind, rest in events if kind == "status" and '"status"' in rest][-1]
         self.assertEqual(json.loads(reply)["telemetry"]["deg"], [0, 90, 90])
         self.assertLess(len(reply), 200)
+
+    def test_lost_fault_reply_is_repeated(self) -> None:
+        bad = send("EXECUTE_TRAJECTORY", "bad", p=[])
+        events = self.play(*HOMED, bad, "run 10", bad, "run 10")
+        self.assertEqual(
+            self.statuses(events, "bad")[1:], [("FAULT", "invalid trajectory")] * 2
+        )
+
+    def test_forgotten_magnet_switches_itself_off(self) -> None:
+        events = self.play(*HOMED, send("SET_MAGNET", on=True, settle_ms=500), "run 70000")
+        on, off = (
+            next(when for when, kind, rest in events if (kind, rest) == ("pin", f"{MAGNET} {level}"))
+            for level in (1, 0)
+        )
+        self.assertAlmostEqual(off - on, 60000, delta=10)
 
     def test_resending_a_finished_command_does_not_move_again(self) -> None:
         events = self.play(*HOMED, PARK, "run 3000", PARK, "run 3000")

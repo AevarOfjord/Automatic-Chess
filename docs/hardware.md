@@ -24,7 +24,7 @@ PC  --USB serial JSON-->  ESP32 Gateway  --ESP-NOW-->  WHITE arm ESP32
 
 ## Before first power-on
 
-1. Set unique Wi‑Fi MACs in `firmware/robot_ids.h` (or `robot_ids.local.h`) and run `make firmware-sync`.
+1. Flash each board once and read its address from the serial monitor (115200 baud). Put the addresses in `firmware/robot_ids.h` (or `robot_ids.local.h`), run `make firmware-sync`, and flash again.
 2. Flash `firmware/esp32_arm_receiver/` once with `#define ARM_ID "WHITE"`, once with `"BLACK"`. See [firmware/README.md](../firmware/README.md).
 3. Confirm the three servo signal pins, e-stop, magnet driver, pickup sensor, and **servo-rail enable (GPIO 27)** match the sketch. **No homing switches** — MG995 servos are absolute-position, so there is no homing sweep. Servos stay detached until a confirmed `HOME`.
 4. Calibrate the per-joint angle→microsecond map (`jointCal` `midUs` / `usPerDeg` / `dir` in the arm sketch) so a commanded logical joint angle lands on the true mechanical angle. The home pose in the sketch (`HOME_ANGLES`) must match `home_*` in `chess_robot/config.py`.
@@ -74,9 +74,13 @@ Default in `RobotConfig`:
   joints together, so they start and finish each waypoint at the same time. The
   PC relies on that to keep a carried piece within 1 mm of its planned line
   (`chess_robot/arm_path.py`), so PC and arm firmware must be updated together.
-  `speed` applies to the joint with the furthest to go and is clamped to a safe
-  deg/s window; `acceleration` / `z_mm` are ignored by the servo build.
+  `speed` applies to the joint with the furthest to go, in degrees per second:
+  90 for empty travel and 45 while carrying (`CHESS_ROBOT_TRAVEL_DPS`,
+  `CHESS_ROBOT_CARRY_DPS`, 30 to 150); `acceleration` / `z_mm` are ignored by the servo build.
 - Electromagnet on at source center → planar XY path → magnet off at destination.
+- The pickup sensor is read after the magnet switches on (up to three approaches), at the end
+  of the carry, and at rest, where it must see nothing. Without a sensor, set
+  `CHESS_ROBOT_PICKUP_SENSOR=0`; the camera then notices a lost piece after the move.
 - Weak board-cell magnets help snap steel-insert pucks to cell centers after release.
 - **Keep-out policy:** only one arm works the table at a time; the opposite arm is parked first
   in an outside L-rest (L1+L2 straight along the long exterior, L3 bent around the short exterior)
@@ -102,6 +106,17 @@ Tune the defaults only after measured pickup/release trials with
 ```
 
 `--region board` maps the inner 8×8. `--region table` maps the full 640×400 mm grid including dead racks. Corners can be loaded again with `--corners runtime_data/table_corners.json`, or detected with `--chessboard` (8×8 board only).
+
+Calibration ends by asking for one piece on **a1**. That tells it which way round the camera
+stands, which the starting position cannot show. Recalibrate if you calibrated before this step existed.
+
+Look at the result with the pieces in their starting position:
+
+```powershell
+python -m chess_robot camera-check --image runtime_data/camera.png
+```
+
+It draws the board as the camera sees it and says how close the squares are to being misread.
 
 Light that changes evenly over a square is ignored, and a mismatch is checked three times before the game stops.
 
@@ -146,7 +161,9 @@ Readings are saved in `runtime_data/`; `--analyse FILE` prints the report again 
 9. Magnet check: `python -m chess_robot magnet --port COMx --arm white --state on` then `--state off`.
 10. Run the [precision test](#precision-test-do-this-before-building-the-second-arm).
 11. Single supervised transfer of one known puck: `python -m chess_robot transfer --port COMx --arm white --from board:e2 --to board:e4`.
-12. Only then: `python -m chess_robot run --port COMx`.
+12. Set up the starting position, place both arms at rest, and run `python -m chess_robot check --port COMx`.
+13. One supervised game: `python -m chess_robot run --port COMx --games 1`.
+14. Only then leave out `--games`, and it plays game after game.
 
 Any bring-up command accepts `--mock` to dry-run the exact sequence with no hardware attached.
 With only one arm built, add `--single-arm` to `jog`, `transfer` and `precision-test`.

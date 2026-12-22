@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 
 import serial
 
+from .config import ArmId
 from .logging_config import get_logger
 from .protocol import Action, ArmCommand, ArmResponse, Status
 
@@ -29,6 +30,10 @@ class MockGatewayTransport(GatewayTransport):
         self.commands: list[ArmCommand] = []
         self.fail_next: str | None = None
         self.stopped = False
+        # Simulated pickup sensor, plus faults a test can ask for.
+        self.holding = {arm: False for arm in ArmId}
+        self.misses = 0
+        self.drop_next_carry = False
 
     def exchange(self, command: ArmCommand, timeout_s: float) -> ArmResponse:
         if command.command_id in self.completed:
@@ -49,11 +54,20 @@ class MockGatewayTransport(GatewayTransport):
                 self.stopped = True
             elif command.action is Action.HOME:
                 self.stopped = False
+            if command.action is Action.SET_MAGNET:
+                missed = bool(command.payload["on"]) and self.misses > 0
+                self.misses -= missed
+                self.holding[command.arm] = bool(command.payload["on"]) and not missed
+            elif command.action is Action.STOP:
+                self.holding[command.arm] = False
+            elif command.action is Action.EXECUTE_TRAJECTORY and self.holding[command.arm]:
+                self.holding[command.arm] = not self.drop_next_carry
+                self.drop_next_carry = False
             response = ArmResponse(
                 command.command_id,
                 command.arm,
                 Status.DONE,
-                telemetry={"pickup": bool(command.payload.get("on", False))},
+                telemetry={"pickup": self.holding[command.arm]},
             )
         self.completed[command.command_id] = response
         return response
@@ -73,6 +87,15 @@ class SerialGatewayTransport(GatewayTransport):
         self.serial.reset_input_buffer()
 
     def exchange(self, command: ArmCommand, timeout_s: float) -> ArmResponse:
+        try:
+            return self._exchange(command, timeout_s)
+        except OSError as exc:  # includes serial.SerialException: the cable was pulled
+            log.error("serial port failed: %s", exc)
+            return ArmResponse(
+                command.command_id, command.arm, Status.FAULT, f"USB connection lost ({exc})"
+            )
+
+    def _exchange(self, command: ArmCommand, timeout_s: float) -> ArmResponse:
         wire = command.to_wire()
         log.debug("TX %s", wire.decode("utf-8", errors="replace").strip())
         self.serial.write(wire)
@@ -83,7 +106,7 @@ class SerialGatewayTransport(GatewayTransport):
                 continue
             try:
                 response = ArmResponse.from_wire(raw)
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError, AttributeError):
                 log.debug("ignored non-JSON serial line: %r", raw[:80])
                 continue
             if response.command_id != command.command_id:

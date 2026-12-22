@@ -92,15 +92,19 @@ class DualArmHardware:
         cfg = self.config.arm(arm)
         return JointPose(cfg.home_shoulder_deg, cfg.home_elbow_deg, cfg.home_wrist_deg)
 
-    def _trajectory(self, arm: ArmId, points: list[tuple[JointPose, float]]) -> None:
+    def _trajectory(
+        self, arm: ArmId, points: list[tuple[JointPose, float]], *, speed_dps: int
+    ) -> ArmResponse | None:
         # Compact waypoint arrays keep each command inside the conservative ESP-NOW payload limit.
         # Firmware accepts at most 3 waypoints of 6 fields each under the 240-byte cap.
+        response = None
         for index in range(0, len(points), 3):
             chunk = points[index : index + 3]
-            payload = {"p": [pose.as_wire(z) for pose, z in chunk]}
-            self._send(ArmCommand(arm, Action.EXECUTE_TRAJECTORY, payload))
+            payload = {"p": [pose.as_wire(z, speed_dps) for pose, z in chunk]}
+            response = self._send(ArmCommand(arm, Action.EXECUTE_TRAJECTORY, payload))
             self.last_pose[arm] = chunk[-1][0]
             self.parked[arm] = False
+        return response
 
     def _set_magnet(self, arm: ArmId, *, on: bool, settle_s: float) -> ArmResponse:
         """Switch the magnet and wait for its on-arm settle period.
@@ -180,12 +184,14 @@ class DualArmHardware:
             self.home(arm)
         self.park_all()
 
-    def park(self, arm: ArmId) -> None:
+    def park(self, arm: ArmId) -> ArmResponse:
         cfg = self.config.arm(arm)
         pose = self._home_pose(arm)
-        self._send(ArmCommand(arm, Action.PARK, {"p": pose.as_wire(cfg.fixed_tool_z_mm)}))
+        payload = {"p": pose.as_wire(cfg.fixed_tool_z_mm, self.config.travel_speed_dps)}
+        response = self._send(ArmCommand(arm, Action.PARK, payload))
         self.last_pose[arm] = pose
         self.parked[arm] = True
+        return response
 
     def park_all(self) -> None:
         for arm in self.installed_arms:
@@ -234,7 +240,10 @@ class DualArmHardware:
         self._check_joint_limits(arm, pose)
         with self.workspace_lock:
             self.ensure_parked(arm.opposite)
-            self._trajectory(arm, [(pose, cfg.fixed_tool_z_mm)])
+            # Supervised moves (jog, precision test) use the calmer carrying speed.
+            self._trajectory(
+                arm, [(pose, cfg.fixed_tool_z_mm)], speed_dps=self.config.carry_speed_dps
+            )
 
     def _reported_pose(self, arm: ArmId) -> JointPose:
         """Ask the arm for its joint angles (each CLI command starts without a pose)."""
@@ -284,27 +293,60 @@ class DualArmHardware:
             # Keep-out policy: only one arm may work the table; park the opposite arm first.
             log.debug("transfer %s %s -> %s token=%s", arm.value, source, destination, token_id)
             self.ensure_parked(arm.opposite)
-            self._trajectory(
+            self._pick_up(arm, park_pose, arm_path.pickup, source)
+            arrived = self._trajectory(
                 arm,
-                [
-                    (park_pose, cfg.fixed_tool_z_mm),
-                    (arm_path.pickup, cfg.fixed_tool_z_mm),
-                ],
+                [(pose, cfg.fixed_tool_z_mm) for pose in arm_path.carry],
+                speed_dps=self.config.carry_speed_dps,
             )
-            pickup = self._set_magnet(
-                arm,
-                on=True,
-                settle_s=self.config.magnet_pickup_settle_s,
-            )
-            if pickup.telemetry.get("pickup") is False:
-                raise MotionFault(f"{arm.value} pickup sensor did not detect a piece at {source}")
-            self._trajectory(arm, [(pose, cfg.fixed_tool_z_mm) for pose in arm_path.carry])
+            if self._sensor_says(arrived, False) and self._sensor_says(self.status(arm), False):
+                raise MotionFault(
+                    f"{arm.value} dropped the piece between {source} and {destination}"
+                )
             self._set_magnet(
                 arm,
                 on=False,
                 settle_s=self.config.magnet_release_settle_s,
             )
-            self.park(arm)
+            # At rest the magnet is off the table, so nothing may be under it.
+            if self._sensor_says(self.park(arm), True) and self._sensor_says(
+                self.status(arm), True
+            ):
+                raise MotionFault(
+                    f"{arm.value} still senses a piece at rest: it did not let go at "
+                    f"{destination}, or its pickup sensor is stuck"
+                )
+
+    def _sensor_says(self, response: ArmResponse | None, holding: bool) -> bool:
+        """True only if a fitted sensor reported exactly this; silence proves nothing."""
+        return (
+            self.config.pickup_sensor
+            and response is not None
+            and response.telemetry.get("pickup") is holding
+        )
+
+    def _pick_up(self, arm: ArmId, rest: JointPose, pickup: JointPose, source: str) -> None:
+        """Fetch the piece at ``source``, approaching it again if the magnet misses."""
+        z_mm = self.config.arm(arm).fixed_tool_z_mm
+        for attempt in range(1, self.config.pickup_attempts + 1):
+            # Every approach starts from rest: arriving anew takes up the servo play
+            # again, which a second try from the same spot would not.
+            self._trajectory(
+                arm,
+                [(rest, z_mm), (pickup, z_mm)],
+                speed_dps=self.config.travel_speed_dps,
+            )
+            response = self._set_magnet(
+                arm, on=True, settle_s=self.config.magnet_pickup_settle_s
+            )
+            if not self._sensor_says(response, False):
+                return
+            log.warning("%s missed the piece at %s (try %s)", arm.value, source, attempt)
+            self._set_magnet(arm, on=False, settle_s=self.config.magnet_release_settle_s)
+        raise MotionFault(
+            f"{arm.value} pickup sensor did not detect a piece at {source} "
+            f"in {self.config.pickup_attempts} tries"
+        )
 
     def close(self) -> None:
         self.transport.close()

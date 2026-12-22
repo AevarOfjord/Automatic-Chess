@@ -71,6 +71,15 @@ class RobotConfig:
     # hardware bring-up and are sent to the arm controller with each command.
     magnet_pickup_settle_s: float = 0.5
     magnet_release_settle_s: float = 0.5
+    # How fast the joint with the furthest to go turns. Carries are slower than empty
+    # travel because a jerk can shake a piece off the magnet. The arm firmware accepts
+    # 20..150; below 30 a long move could outlast its 20 s motion watchdog.
+    travel_speed_dps: int = 90
+    carry_speed_dps: int = 45
+    # Reads "piece held" at the magnet. Without the sensor, a missed or dropped piece
+    # is only noticed by the camera after the move.
+    pickup_sensor: bool = True
+    pickup_attempts: int = 3
     max_wire_bytes: int = 240
     journal_path: Path = Path("runtime_data/command_journal.jsonl")
     # Certified mirrored 3-link geometry for MG995 180° servos. Base centers
@@ -112,6 +121,13 @@ class RobotConfig:
             park_y_mm=75.0,
         )
     )
+
+    def __post_init__(self) -> None:
+        for name in ("travel_speed_dps", "carry_speed_dps"):
+            if not 30 <= getattr(self, name) <= 150:
+                raise ValueError(f"{name} must be between 30 and 150 degrees per second")
+        if self.pickup_attempts < 1:
+            raise ValueError("pickup_attempts must be at least 1")
 
     @property
     def board_size_mm(self) -> float:
@@ -180,7 +196,9 @@ class RobotConfig:
         Supported:
           CHESS_ROBOT_PORT, CHESS_ROBOT_BAUD, CHESS_ROBOT_TIMEOUT_S,
           CHESS_ROBOT_RETRIES, CHESS_ROBOT_PICKUP_SETTLE_S,
-          CHESS_ROBOT_RELEASE_SETTLE_S, CHESS_ROBOT_JOURNAL
+          CHESS_ROBOT_RELEASE_SETTLE_S, CHESS_ROBOT_JOURNAL,
+          CHESS_ROBOT_TRAVEL_DPS, CHESS_ROBOT_CARRY_DPS,
+          CHESS_ROBOT_PICKUP_SENSOR (0 = not fitted), CHESS_ROBOT_PICKUP_ATTEMPTS
         """
 
         config = base or cls()
@@ -206,4 +224,13 @@ class RobotConfig:
             updates["magnet_release_settle_s"] = max(0.0, float(release_settle))
         if journal:
             updates["journal_path"] = Path(journal)
+        for variable, name in (
+            ("CHESS_ROBOT_TRAVEL_DPS", "travel_speed_dps"),
+            ("CHESS_ROBOT_CARRY_DPS", "carry_speed_dps"),
+            ("CHESS_ROBOT_PICKUP_ATTEMPTS", "pickup_attempts"),
+        ):
+            if value := os.environ.get(variable):
+                updates[name] = int(value)
+        if sensor := os.environ.get("CHESS_ROBOT_PICKUP_SENSOR"):
+            updates["pickup_sensor"] = sensor.strip().lower() not in {"0", "no", "off", "false"}
         return replace(config, **updates) if updates else config

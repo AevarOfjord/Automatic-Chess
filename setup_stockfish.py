@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 import sys
 import tarfile
@@ -19,6 +20,9 @@ def _asset_for_platform() -> tuple[str, Path, str]:
     base = "https://github.com/official-stockfish/Stockfish/releases/latest/download/"
     if sys.platform == "win32":
         return base + "stockfish-windows-x86-64-avx2.zip", ZIP_PATH, "zip"
+    arm = platform.machine().lower() in {"arm64", "aarch64"}
+    if sys.platform == "darwin" and arm:
+        return base + "stockfish-macos-m1-apple-silicon.tar", TAR_PATH, "tar"
     if sys.platform == "darwin":
         return base + "stockfish-macos-x86-64-avx2.tar", TAR_PATH, "tar"
     return base + "stockfish-ubuntu-x86-64-avx2.tar", TAR_PATH, "tar"
@@ -38,6 +42,9 @@ def _is_stockfish_binary(name: str) -> bool:
 
 
 def setup_stockfish() -> int:
+    if sys.platform.startswith("linux") and platform.machine().lower() in {"arm64", "aarch64"}:
+        print("No ready-made download for this computer. Run: sudo apt install stockfish")
+        return 1
     url, archive_path, kind = _asset_for_platform()
     target = _target_name()
     print(f"Downloading Stockfish from {url}...")
