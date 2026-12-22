@@ -18,6 +18,9 @@
  * it at rest by hand and the PC sends HOME with {"at_rest": true}. Every loss of
  * servo power (STOP, fault, e-stop, reset) needs that confirmation again.
  *
+ * Magnet: switched off after 60 s without a command, in case the PC or the radio is
+ * gone. The PC notices the missing piece through the pickup sensor.
+ *
  * E-stop: a normally closed contact from ESTOP_PIN to GND. LOW = healthy; HIGH =
  * pressed, unplugged, or broken wire. The button must also cut servo power
  * itself; see docs/wiring.md.
@@ -50,6 +53,7 @@ static constexpr size_t MAX_PACKET_BYTES = 240;
 static constexpr size_t MAX_WAYPOINTS = 3;
 static constexpr size_t WAYPOINT_FIELDS = 6;
 static constexpr uint32_t MOTION_WATCHDOG_MS = 20000;
+static constexpr uint32_t MAGNET_IDLE_MS = 60000;    // PC gone: do not cook the coil
 static constexpr uint32_t ESTOP_FILTER_MS = 5;       // ignore shorter electrical blips
 static constexpr uint32_t PULSE_LEAD_MS = 40;        // two 50 Hz frames before power
 static constexpr uint32_t POWER_SETTLE_MS = 500;     // hold still after power arrives
@@ -99,6 +103,7 @@ float activeSlewDps = SLEW_MAX_DPS;
 uint32_t lastUpdateMs = 0;
 uint32_t stateStartedMs = 0;
 uint32_t magnetSettleMs = 0;
+uint32_t lastCommandMs = 0;
 char activeId[20] = "";
 char lastCompletedId[20] = "";
 
@@ -294,7 +299,7 @@ static bool advanceToward(const Waypoint &target, float maxStepDeg) {
 }
 
 static void handleCommand(const uint8_t *data, int length) {
-  StaticJsonDocument<512> document;
+  StaticJsonDocument<768> document;
   if (deserializeJson(document, data, length)) {
     sendStatus("", "FAULT", "malformed JSON");
     return;
@@ -303,12 +308,18 @@ static void handleCommand(const uint8_t *data, int length) {
   const char *target = document["arm"] | "";
   const char *action = document["action"] | "";
   if (strcmp(target, ARM_ID) != 0 || strlen(id) == 0) return;
+  lastCommandMs = millis();
 
   if (strcmp(id, lastCompletedId) == 0) {
     sendStatus(id, "DONE", "duplicate suppressed");
     return;
   }
   if (strcmp(id, activeId) == 0) {
+    if (state == FAULTED) {
+      // The first FAULT reply got lost; saying "already executing" would hide it.
+      sendStatus(id, "FAULT", faultDetail);
+      return;
+    }
     sendStatus(id, "ACCEPTED", "already executing");
     return;
   }
@@ -382,6 +393,14 @@ static bool addGatewayPeer() {
   return esp_now_add_peer(&peer) == ESP_OK;
 }
 
+// Shows this board's own address, ready to paste into robot_ids.h.
+static void printMacAddress() {
+  uint8_t mac[6] = {};
+  WiFi.macAddress(mac);
+  Serial.printf("%s_ARM_MAC {0x%02X, 0x%02X, 0x%02X, 0x%02X, 0x%02X, 0x%02X}\n", ARM_ID, mac[0],
+                mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(MAGNET_PIN, OUTPUT);
@@ -400,6 +419,7 @@ void setup() {
   Serial.println("WARNING: placeholder MACs in robot_ids.h");
 #endif
 
+  printMacAddress();
   WiFi.mode(WIFI_STA);
   if (esp_now_init() != ESP_OK || !addGatewayPeer()) {
     state = FAULTED;
@@ -447,6 +467,9 @@ void loop() {
     }
   } else if (state == MAGNET_SETTLING && millis() - stateStartedMs >= magnetSettleMs) {
     finishCommand();
+  }
+  if (state == IDLE && digitalRead(MAGNET_PIN) == HIGH && millis() - lastCommandMs >= MAGNET_IDLE_MS) {
+    digitalWrite(MAGNET_PIN, LOW);
   }
   delay(1);
 }

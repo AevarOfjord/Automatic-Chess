@@ -6,100 +6,21 @@ import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Collection, Protocol
+from typing import Callable
 
 import chess
-import chess.engine
+import chess.pgn
 
 from .config import ArmId, RobotConfig
 from .hardware import DualArmHardware, MotionFault
 from .inventory import PhysicalInventory, dead_label
 from .logging_config import get_logger
 from .planning import ChessMovePlanner, MovePlan, ResetPlanner
+from .players import DEFAULT_PROFILES, EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .trajectory import PuckTrajectoryPlanner, TrajectoryPlanningError
 from .vision import BoardVision
 
 log = get_logger("game")
-
-# Shared engine defaults used by GameManager and the visual simulator.
-# Both sides use identical strength for a fair match.
-DEFAULT_ENGINE_ELO = 1700
-DEFAULT_ENGINE_SKILL = 10
-DEFAULT_MOVE_TIME_S = 1.0
-DEFAULT_WHITE_ELO = DEFAULT_ENGINE_ELO
-DEFAULT_BLACK_ELO = DEFAULT_ENGINE_ELO
-DEFAULT_WHITE_SKILL = DEFAULT_ENGINE_SKILL
-DEFAULT_BLACK_SKILL = DEFAULT_ENGINE_SKILL
-
-
-class Player(Protocol):
-    def choose_move(
-        self, board: chess.Board, excluded: Collection[chess.Move] = ()
-    ) -> chess.Move:
-        ...
-
-    def close(self) -> None:
-        ...
-
-
-@dataclass(frozen=True)
-class EngineProfile:
-    name: str
-    elo: int
-    skill: int
-    move_time_s: float
-
-
-DEFAULT_PROFILES = (
-    EngineProfile("Stockfish White", DEFAULT_ENGINE_ELO, DEFAULT_ENGINE_SKILL, DEFAULT_MOVE_TIME_S),
-    EngineProfile("Stockfish Black", DEFAULT_ENGINE_ELO, DEFAULT_ENGINE_SKILL, DEFAULT_MOVE_TIME_S),
-)
-
-
-class RandomPlayer:
-    def __init__(self, seed: int | None = None) -> None:
-        self.random = random.Random(seed)
-
-    def choose_move(
-        self, board: chess.Board, excluded: Collection[chess.Move] = ()
-    ) -> chess.Move:
-        return self.random.choice([move for move in board.legal_moves if move not in excluded])
-
-    def close(self) -> None:
-        pass
-
-
-class StockfishPlayer:
-    def __init__(self, executable: str | Path, profile: EngineProfile) -> None:
-        self.profile = profile
-        self.engine = chess.engine.SimpleEngine.popen_uci(str(executable))
-        options: dict[str, int | bool] = {}
-        if "UCI_LimitStrength" in self.engine.options:
-            options["UCI_LimitStrength"] = True
-        if "UCI_Elo" in self.engine.options:
-            option = self.engine.options["UCI_Elo"]
-            minimum = int(option.min or profile.elo)
-            maximum = int(option.max or profile.elo)
-            options["UCI_Elo"] = max(minimum, min(maximum, profile.elo))
-        if "Skill Level" in self.engine.options:
-            options["Skill Level"] = profile.skill
-        if options:
-            self.engine.configure(options)
-
-    def choose_move(
-        self, board: chess.Board, excluded: Collection[chess.Move] = ()
-    ) -> chess.Move:
-        allowed = [move for move in board.legal_moves if move not in excluded] if excluded else None
-        result = self.engine.play(
-            board, chess.engine.Limit(time=self.profile.move_time_s), root_moves=allowed
-        )
-        if result.move is None:
-            raise RuntimeError(f"{self.profile.name} returned no move")
-        return result.move
-
-    def close(self) -> None:
-        self.engine.quit()
-
 
 OPENING_LINES = (
     ("e2e4", "e7e5", "g1f3", "b8c6"),
@@ -107,6 +28,17 @@ OPENING_LINES = (
     ("c2c4", "e7e5", "b1c3", "g8f6"),
     ("g1f3", "d7d5", "g2g3", "g8f6"),
 )
+
+
+@dataclass(frozen=True)
+class GameEnd:
+    """How a game finished. ``result`` is ``*`` when it has no chess result."""
+
+    result: str
+    reason: str
+
+    def __str__(self) -> str:
+        return f"{self.result} ({self.reason})"
 
 
 class GameManager:
@@ -118,20 +50,38 @@ class GameManager:
         vision: BoardVision | None = None,
         use_mock_hardware: bool = True,
         use_random_players: bool = False,
-        engine_path: str | Path = "stockfish.exe",
+        engine_path: str | Path | None = None,
+        profiles: tuple[EngineProfile, EngineProfile] = DEFAULT_PROFILES,
         seed: int | None = None,
         render_callback: Callable[[chess.Board], None] | None = None,
         allow_force_path: bool = False,
         state_path: Path | None = None,
+        pgn_path: Path | None = None,
         confirm_at_rest: Callable[[ArmId], bool] | None = None,
     ) -> None:
         self.config = config or RobotConfig()
-        self.hardware = hardware or DualArmHardware(
-            self.config,
-            use_mock=use_mock_hardware,
-            allow_force_path=allow_force_path,
-            confirm_at_rest=confirm_at_rest,
-        )
+        # Players first: a missing engine must not leave a serial port open.
+        if use_random_players:
+            self.players: tuple[Player, Player] = (
+                RandomPlayer(seed),
+                RandomPlayer(None if seed is None else seed + 1),
+            )
+        else:
+            self.players = (
+                StockfishPlayer(engine_path, profiles[0]),
+                StockfishPlayer(engine_path, profiles[1]),
+            )
+        try:
+            self.hardware = hardware or DualArmHardware(
+                self.config,
+                use_mock=use_mock_hardware,
+                allow_force_path=allow_force_path,
+                confirm_at_rest=confirm_at_rest,
+            )
+        except Exception:
+            for player in self.players:
+                player.close()
+            raise
         self.vision = vision or BoardVision(use_mock=use_mock_hardware)
         self.inventory = PhysicalInventory()
         self.board = chess.Board()
@@ -142,6 +92,7 @@ class GameManager:
         self.random = random.Random(seed)
         self.game_number = 0
         self.state_path = state_path
+        self.pgn_path = pgn_path
         self.resetting = False
         self.table_confirmed = False
         self.faulted = False
@@ -149,15 +100,11 @@ class GameManager:
         self.last_blocked_skips = 0
         self.last_skipped_moves: list[str] = []
         self.total_blocked_skips = 0
-        if use_random_players:
-            self.players: tuple[Player, Player] = (
-                RandomPlayer(seed),
-                RandomPlayer(None if seed is None else seed + 1),
-            )
-        else:
-            self.players = tuple(
-                StockfishPlayer(engine_path, profile) for profile in DEFAULT_PROFILES
-            )  # type: ignore[assignment]
+        self.game_end: GameEnd | None = None
+        self.games_finished = 0
+        self.interrupted = False
+        # True once the finished game is in the PGN file, so a restart cannot add it twice.
+        self.recorded = False
 
     def initialize(self, home: bool = True) -> None:
         if home:
@@ -222,6 +169,23 @@ class GameManager:
             f"no legal move has a collision-free puck path ({len(skipped)} candidates tried)"
         )
 
+    def expected_position(self) -> chess.Board:
+        """What should be on the board now, also halfway through a board reset."""
+        if not self.resetting:
+            return self.board
+        board = chess.Board(None)
+        for token in self.inventory.tokens.values():
+            location = self.inventory.location_of(token.token_id)
+            if location.startswith("board:"):
+                board.set_piece_at(
+                    chess.parse_square(location.split(":")[1]),
+                    chess.Piece(
+                        chess.PIECE_SYMBOLS.index(token.effective_type.lower()),
+                        token.color is ArmId.WHITE,
+                    ),
+                )
+        return board
+
     def execute_plan(self, plan: MovePlan) -> None:
         physical_state = self.inventory.clone()
         try:
@@ -234,6 +198,11 @@ class GameManager:
                     token_id=transfer.token_id,
                 )
                 physical_state.move(transfer.token_id, transfer.destination)
+                if self.resetting:
+                    # A reset is dozens of independent slides. Keep each one, so a
+                    # stop in the middle can continue instead of starting over.
+                    self.inventory = physical_state.clone()
+                    self.save_state()
             self.hardware.park_all()
         except MotionFault as exc:
             self._fault(str(exc))
@@ -277,6 +246,8 @@ class GameManager:
             return
         data = {
             "game_number": self.game_number,
+            "resetting": self.resetting,
+            "recorded": self.recorded,
             "moves": [move.uci() for move in self.board.move_stack],
             "locations": self.inventory.locations,
             "promoted": {
@@ -307,14 +278,18 @@ class GameManager:
         inventory.locations = dict(data["locations"])
         for token_id, logical_type in data["promoted"].items():
             inventory.set_logical_type(token_id, logical_type)
-        inventory.assert_matches(board)
+        resetting = bool(data.get("resetting", False))
+        if not resetting:
+            inventory.assert_matches(board)
+        self.resetting = resetting
+        self.recorded = bool(data.get("recorded", False))
         self.board = board
         self.inventory = inventory
         self.game_number = int(data["game_number"])
 
     def describe_position(self) -> str:
         """Where every physical piece belongs, for an operator restoring the table."""
-        lines = [str(self.board), ""]
+        lines = [str(self.expected_position()), ""]
         for arm in ArmId:
             slots = [
                 f"{dead_label(arm, index)}={self.inventory.tokens[token].piece_type}"
@@ -345,10 +320,17 @@ class GameManager:
         if vary_opening:
             self.play_opening()
         plies = 0
-        while not self.board.is_game_over(claim_draw=True):
+        self.game_end = None
+        while (outcome := self.board.outcome(claim_draw=True)) is None:
             if max_plies is not None and plies >= max_plies:
-                return "*"
-            move = self.select_executable_move()
+                return self._finish("*", "stopped at the move limit")
+            try:
+                move = self.select_executable_move()
+            except TrajectoryPlanningError as exc:
+                # Every legal move is walled in for a magnet that cannot lift. The pieces
+                # are where they should be, so this ends the game, not the robot.
+                log.warning("%s", exc)
+                return self._finish("*", "the arms cannot reach any legal move")
             if self.last_blocked_skips:
                 log.info(
                     "ply %s: skipped %s blocked XY move(s)",
@@ -357,19 +339,56 @@ class GameManager:
                 )
             self.execute_move(move)
             plies += 1
-        return self.board.result(claim_draw=True)
+        return self._finish(
+            outcome.result(), outcome.termination.name.replace("_", " ").lower()
+        )
+
+    def _finish(self, result: str, reason: str) -> str:
+        self.game_end = GameEnd(result, reason)
+        if self.pgn_path is not None and not self.recorded:
+            game = chess.pgn.Game.from_board(self.board)
+            white = self.game_number % 2
+            game.headers.update(
+                {
+                    "Event": "Dual-arm chess robot",
+                    "Site": "?",
+                    "Date": time.strftime("%Y.%m.%d"),
+                    "Round": str(self.game_number + 1),
+                    "White": getattr(self.players[white], "name", "?"),
+                    "Black": getattr(self.players[1 - white], "name", "?"),
+                    "Result": result,
+                    "Termination": reason,
+                }
+            )
+            self.pgn_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.pgn_path.open("a", encoding="utf-8") as handle:
+                print(game, file=handle, end="\n\n")
+            self.recorded = True
+            self.save_state()
+        return result
 
     def reset_board(self) -> None:
+        """Put every piece back on its starting square; safe to call again after a stop."""
         self.resetting = True
         self.execute_plan(self.reset_planner.plan_pathable(self.inventory, self.path_planner))
         self.resetting = False
+        self.recorded = False
+        self.save_state()
 
-    def run_endless(self, pause_s: float = 2.0, resume: bool = False) -> None:
+    def _prepare_next_game(self) -> None:
+        self.reset_board()
+        self.game_number += 1
+        self.save_state()
+
+    def run_endless(
+        self, pause_s: float = 2.0, resume: bool = False, games: int | None = None
+    ) -> None:
+        """Play, reset and play again until ``games`` are done or someone presses Ctrl+C."""
         try:
             if resume:
                 self.load_state()
             self.initialize()
-            if not self.vision.verify_expected(self.board, self.inventory):
+            if not self.vision.verify_expected(self.expected_position(), self.inventory):
                 raise RuntimeError(
                     "the table does not match the expected position; "
                     f"missing={sorted(self.vision.last_missing)}, "
@@ -378,16 +397,22 @@ class GameManager:
             # Only now replace an older saved game with this one.
             self.table_confirmed = True
             self.save_state()
-            while True:
-                result = self.play_game(vary_opening=True, resume=resume)
+            played = 0
+            if self.resetting:
+                print("Finishing the interrupted board reset.")
+                self._prepare_next_game()
                 resume = False
-                print(f"Game {self.game_number + 1}: {result}")
-                self.reset_board()
-                self.game_number += 1
-                self.save_state()
-                time.sleep(pause_s)
+            while games is None or played < games:
+                self.play_game(vary_opening=True, resume=resume)
+                resume = False
+                played += 1
+                self.games_finished = played
+                print(f"Game {self.game_number + 1}: {self.game_end}")
+                self._prepare_next_game()
+                if games is None or played < games:
+                    time.sleep(pause_s)
         except KeyboardInterrupt:
-            pass
+            self.interrupted = True
         finally:
             self.hardware.stop_all()
             self.close()
@@ -397,20 +422,10 @@ class GameManager:
         self.last_fault = detail
         self.hardware.stop_all()
 
-    def clear_fault_after_manual_inspection(self) -> None:
-        """Clear a fault only after the operator has restored a consistent board.
-
-        See ``docs/fault_recovery.md`` for the operator checklist.
-        """
-
-        self.hardware.home_all()
-        if not self.vision.verify_expected(self.board, self.inventory):
-            raise RuntimeError("cannot clear fault while camera and logical board disagree")
-        self.faulted = False
-        self.last_fault = ""
-
     def close(self) -> None:
-        for player in self.players:
-            player.close()
-        self.hardware.close()
-        self.vision.release()
+        try:
+            for player in self.players:
+                player.close()
+        finally:
+            self.hardware.close()
+            self.vision.release()

@@ -3,8 +3,8 @@
 /*
  * Shared ESP-NOW identities for the gateway and both arms.
  *
- * 1. Edit the arrays below with the factory MACs printed on each ESP32
- *    (or from WiFi.macAddress() in a one-shot sketch).
+ * 1. Flash the sketches once as they are and open the serial monitor at 115200 baud.
+ *    Each board prints its own address at boot, ready to paste below.
  * 2. Optionally copy this file to robot_ids.local.h in the sketch folder
  *    so local MACs stay out of git. robot_ids.local.h wins if present.
  * 3. After editing firmware/robot_ids.h run `make firmware-sync` so both

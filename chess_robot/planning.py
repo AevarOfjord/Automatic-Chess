@@ -118,8 +118,10 @@ class ResetPlanner:
     Fast symbolic plan (path geometry is validated / recovered in hardware):
 
     1. Greedy: any token whose home is free is restored (board-facing rack first).
-    2. Evacuate remaining board/buffer tokens onto dead racks / buffers.
-    3. Repeat greedy placement; break home-permutation cycles via buffers.
+    2. Evacuate a remaining board token onto a dead rack, which frees its square.
+    3. Repeat. The racks have 32 slots for 32 pieces, so a slot is always free while
+       a misplaced piece is still on the board. The ``buffer`` points are never used:
+       they lie beyond the table edge, where a piece would fall off.
     """
 
     def plan(self, inventory: PhysicalInventory) -> MovePlan:
@@ -134,8 +136,6 @@ class ResetPlanner:
             if self._try_restore_free_home(state, transfers, misplaced):
                 continue
             if self._try_evacuate_board_token(state, transfers, misplaced):
-                continue
-            if self._try_buffer_break(state, transfers, misplaced):
                 continue
             raise RuntimeError("reset planner stuck without free homes or storage")
         else:
@@ -248,10 +248,6 @@ class ResetPlanner:
                 location = dead_location(arm, index)
                 if location not in state.occupied:
                     locations.append(location)
-        for arm in ArmId:
-            location = f"buffer:{arm.value}"
-            if location not in state.occupied:
-                locations.append(location)
         for square in chess.SQUARES:
             location = board_location(square)
             if location not in state.occupied:
@@ -309,22 +305,6 @@ class ResetPlanner:
             return True
         return False
 
-    def _try_buffer_break(
-        self,
-        state: PhysicalInventory,
-        transfers: list[PhysicalTransfer],
-        misplaced: list,
-    ) -> bool:
-        for token in misplaced:
-            source = state.location_of(token.token_id)
-            arm = self._arm_for_source(source, token.color)
-            for candidate_arm in (arm, arm.opposite):
-                buffer = f"buffer:{candidate_arm.value}"
-                if state.token_at(buffer) is None and source != buffer:
-                    self._move(state, transfers, token.token_id, buffer, "break reset cycle")
-                    return True
-        return False
-
     def _first_empty_storage(self, state: PhysicalInventory) -> str | None:
         for col_phase in ("inner", "outer"):
             for arm in ArmId:
@@ -336,10 +316,6 @@ class ResetPlanner:
                     name = dead_location(arm, index)
                     if name not in state.occupied:
                         return name
-        for arm in ArmId:
-            buffer = f"buffer:{arm.value}"
-            if state.token_at(buffer) is None:
-                return buffer
         return None
 
     @staticmethod

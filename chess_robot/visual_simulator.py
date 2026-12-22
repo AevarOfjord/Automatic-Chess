@@ -11,10 +11,10 @@ import chess
 
 from .arm_path import ArmPath, interpolate_joints, largest_joint_change
 from .config import ArmId, RobotConfig
-from .game import EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
 from .inventory import PhysicalInventory
 from .planning import ChessMovePlanner, MovePlan, PhysicalTransfer, ResetPlanner
+from .players import EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .trajectory import PlannedPath, PuckTrajectoryPlanner, TrajectoryPlanningError
 from .visual_models import (
     AnimationStep,
@@ -735,7 +735,7 @@ def run_visual_simulator(args: argparse.Namespace | None = None) -> None:
         options.auto_start = not getattr(args, "paused", False)
         options.fps = getattr(args, "fps", 60)
         options.use_engine = not getattr(args, "random", False)
-        options.engine_path = getattr(args, "engine", "stockfish.exe")
+        options.engine_path = getattr(args, "engine", None)
         options.white_elo = getattr(args, "white_elo", options.white_elo)
         options.black_elo = getattr(args, "black_elo", options.black_elo)
         options.white_skill = getattr(args, "white_skill", options.white_skill)

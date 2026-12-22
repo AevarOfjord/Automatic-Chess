@@ -7,7 +7,7 @@ from typing import Callable
 from .config import ArmId
 from .geometry import JointPose, Point
 
-from .game import (
+from .players import (
     DEFAULT_BLACK_ELO,
     DEFAULT_BLACK_SKILL,
     DEFAULT_MOVE_TIME_S,
@@ -106,7 +106,7 @@ class VisualOptions:
     auto_start: bool = True
     fps: int = 60
     use_engine: bool = False
-    engine_path: str | Path = "stockfish.exe"
+    engine_path: str | Path | None = None
     white_elo: int = DEFAULT_WHITE_ELO
     black_elo: int = DEFAULT_BLACK_ELO
     white_skill: int = DEFAULT_WHITE_SKILL
