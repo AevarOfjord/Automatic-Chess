@@ -2,7 +2,9 @@
 
 Coordinate frame used in code: origin at **table center**, **+X right**, **+Y toward Black’s side of the table**, mm.
 
-Source of truth in software: `chess_robot/config.py`, `chess_robot/geometry.py`, `chess_robot/trajectory.py`.
+This page explains the numbers. To build the robot, follow the [assembly guide](assembly.md).
+
+Source of truth in software: `chess_robot/config.py`, `chess_robot/geometry.py`, `chess_robot/trajectory.py`. Heights and part sizes: `cad/dimensions.py`, which reads the shared sizes from the software.
 
 ---
 
@@ -62,8 +64,8 @@ Fill order: **top → bottom**, two columns, left→right in each row.
 | Piece | Size |
 |-------|------|
 | Magnetic play surface | at least **700 × 460 mm** (the 640 × 400 mm grid plus a **30 mm** plain border, as in the CAD; pieces detour through it) |
-| Frame / clearance around | leave room for bases **50 mm** outside long edges and arm swing |
-| Overall footprint (rough) | plan ~**750 × 600+ mm** free for bases + rest poses |
+| Baseboard | **900 × 650 mm** |
+| Free space for the arms | about **900 × 830 mm**: the elbows swing past the baseboard's long edges |
 
 ---
 
@@ -98,11 +100,9 @@ Local 0° = “arm fully straight when J1 = J2 = J3 = 0”.
 
 Measure **joint axis → joint axis** (and last axis → magnet center), not outer plastic length.
 
-Suggested mechanical stack per joint:
-
-- Servo body + horn + link arm
-- Keep **planar** (all rotation axes vertical for XY motion)
-- Fixed tool height (no Z lift in software)
+All rotation axes are vertical and the tool height is fixed. Links 1 and 3 share one height, and link 2 runs below them,
+so links 1 and 3 can hit each other. The PC software plans around that with the outlines in `chess_robot/clearance.py`.
+Do not make the parts wider without changing them there.
 
 ---
 
@@ -142,7 +142,8 @@ Leave ~**5°** software margin inside hard stops for normal IK motion (home is a
 | Clearance between pucks | **2 mm** (planner keeps centers ≥ **32 mm** apart on path) |
 | Suggested cell magnet | weak snap under **cell center** |
 | Arm electromagnet | on tool; dwell **0.5 s** pickup and **0.5 s** release |
-| Tool height | **fixed** (one Z for whole table) — software `fixed_tool_z_mm = 0` is logical; physical Z is your design |
+| Magnet height | **fixed**: 5.3 mm above the surface, 1.2 mm above a 4.1 mm puck |
+| Puck | 4 mm high, 25 × 1 mm steel disc in the top |
 
 ---
 
@@ -163,7 +164,7 @@ Not mandatory as hardware, but IK expects these if used:
 ```
                     Black base (0, +255)
                            ●
-                    ← 50 mm →
+                    ← 55 mm →
   y=+200 ┌────┬┬──────────────────┬┬────┐
          │ W  ││     a8 … h8      ││ B  │
          │rack││     (400×400)    ││rack│
@@ -171,7 +172,7 @@ Not mandatory as hardware, but IK expects these if used:
          │    ││     a1 … h1      ││    │
   y=-200 └────┴┴──────────────────┴┴────┘
          x=-320   20mm    x=0   20mm  x=+320
-                    ← 50 mm →
+                    ← 55 mm →
                            ●
                     White base (0, −255)
 ```
@@ -193,17 +194,29 @@ White rack **C1–C2**, **20 mm** gap, chess **C3–C10**, **20 mm** gap, Black 
 
 ---
 
-## 9. Not fixed by software (your choice)
+## 9. Heights (above the play surface)
 
-- Frame height / magnet gap above board
-- Servo brand mounting, gear ratio, horn clocking (set zero after assembly)
-- Cable routing, power supply (servos need a solid 5–6 V high-current supply)
-- Exact puck height / felt / board material
+| Level | From | To |
+|-------|------|----|
+| Puck with label | 0 | 4.1 mm |
+| Magnet face | 5.3 mm | |
+| Link 2 | 8 mm | 24 mm |
+| Bearing rings | 25 mm | 28 mm |
+| Links 1 and 3 | 28 mm | 69 mm |
+| Servo tops | | 98 mm |
+| Camera | about 750 mm | |
+
+## 10. Still open
+
+Servo type and puck diameter are settled by the
+[precision test](hardware.md#precision-test-do-this-before-building-the-second-arm) on the first arm.
 
 ---
 
 ## Related docs
 
+- [Parts list](parts_list.md)
+- [Assembly guide](assembly.md)
 - [Hardware bring-up](hardware.md)
 - [Architecture](architecture.md)
 - [Fault recovery](fault_recovery.md)

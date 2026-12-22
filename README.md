@@ -104,6 +104,19 @@ pip install -r requirements.txt
 
 Useful visual flags: `--paused`, `--speed 2`, `--max-plies 20`, `--seed 7`.
 
+## Build it
+
+1. [Parts list](docs/parts_list.md): what to buy and print
+2. [Assembly guide](docs/assembly.md): from the first print to the first game
+3. [Wiring](docs/wiring.md): power, emergency stop, magnet and sensor
+
+Printable files are in [`cad/stl`](cad/stl), editable ones in [`cad/step`](cad/step), and the board and puck artwork in [`cad/print`](cad/print).
+The parts have been checked in CAD and in simulation, but not printed yet.
+
+<p align="center">
+  <img src="Images/cad_assembly.png" alt="CAD: printable arms, board and camera frame" width="72%">
+</p>
+
 ## Checks and hardware
 
 ```powershell
@@ -139,6 +152,6 @@ Run the [precision test](docs/hardware.md#precision-test-do-this-before-building
 
 Default geometry: **200 / 160 / 180 mm** links, 180° MG995 joints, 55 mm base setback.
 
-Docs: [architecture](docs/architecture.md) · [hardware](docs/hardware.md) · [wiring](docs/wiring.md) · [dimensions](docs/build_dimensions.md) · [faults](docs/fault_recovery.md)
+Docs: [parts list](docs/parts_list.md) · [assembly](docs/assembly.md) · [architecture](docs/architecture.md) · [hardware](docs/hardware.md) · [wiring](docs/wiring.md) · [dimensions](docs/build_dimensions.md) · [faults](docs/fault_recovery.md)
 
 Env: `CHESS_ROBOT_PORT`, `CHESS_ROBOT_BAUD`, `CHESS_ROBOT_TIMEOUT_S`, `CHESS_ROBOT_RETRIES`, `CHESS_ROBOT_JOURNAL`, `CHESS_ROBOT_ENGINE`, `CHESS_ROBOT_TRAVEL_DPS`, `CHESS_ROBOT_CARRY_DPS`, `CHESS_ROBOT_PICKUP_SENSOR`, `CHESS_ROBOT_PICKUP_ATTEMPTS`.

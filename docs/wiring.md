@@ -41,33 +41,37 @@ Radio delivery is not completion — only the arm reports `DONE` / `FAULT`.
 
 ---
 
-## 2. Power distribution (recommended)
+## 2. Power distribution
 
-MG995-class servos need a **stiff 5–6 V supply** (several amps peak with 6 servos).
-Do **not** power servos from the ESP32 5 V pin or USB alone.
+One closed 12 V desktop supply feeds everything except the gateway, which runs from the PC's USB port.
+You do not need to wire mains voltage.
 
 ```
-  AC mains
-     │
-     ├─► PSU A  5 V / ≥5 A  ──┬── WHITE J1, J2, J3 servo power
-     │                        └── BLACK J1, J2, J3 servo power
-     │                              (common GND to both arms + logic)
-     │
-     ├─► USB 5 V  ────────────┬── PC → Gateway ESP32 (logic only)
-     │                        └── optional: arm ESP32 VIN/USB (logic only)
-     │
-     └─► Magnet supply ───────► per-arm magnet driver (often 12 V or 24 V;
-                                  use a MOSFET / relay module, not a GPIO)
+  12 V supply (≥10 A) ── 15 A fuse ──┬── 12→6 V converter, WHITE ── 10 A fuse ── relay contact ──┬── J1 J2 J3 V+
+                                     │                                                           └── 1000 µF to GND
+                                     ├── 12→6 V converter, BLACK ── 10 A fuse ── relay contact ──┬── J1 J2 J3 V+
+                                     │                                                           └── 1000 µF to GND
+                                     ├── 12→5 V converter ── VIN (5V pin) of both arm ESP32s
+                                     ├── both magnets (+)
+                                     └── e-stop NC contact 1 ── both relay coils (+)
 
-  ★ Common ground: tie PSU A GND, magnet supply GND, and all ESP32 GND together.
-  ★ Put bulk capacitors near each arm’s servo power rails (e.g. 1000 µF).
+  PC USB ── gateway ESP32
+
+  ★ All grounds join at one point next to the 12 V supply: converters, servos, magnets, both arm ESP32s.
 ```
 
-| Rail | Feeds | Notes |
-|------|--------|--------|
-| Servo 5–6 V | 6× MG995 (3 per arm) | High current; thick wire |
-| Logic 5 V / 3.3 V | ESP32 boards | From USB or regulated 5 V → ESP32 |
-| Magnet rail | Electromagnet coil | Through driver; GPIO only switches FET gate |
+| Rail | Size it for | Wire |
+|------|-------------|------|
+| 12 V | **10 A or more** for both arms | 1.5 mm² |
+| 6 V servo rail, one per arm | **10 A or more**: three MG995s that start or stall together | 0.75–1 mm² to the arm, 0.25–0.34 mm² to each servo |
+| 5 V logic | 2 A for two ESP32s | 0.25 mm² |
+| Magnet, 12 V | about 0.3 A each; check your magnet's label | 0.25 mm² |
+
+- The servo makers give no reliable stall current for MG995 copies. 10 A per arm is an allowance, not a measurement.
+- Set and measure an adjustable converter at **6.0 V before** you connect a servo. MG995s take 4.8 to 7.2 V.
+- Never power servos from an ESP32's 5 V pin or from USB.
+- Do not plug an arm ESP32 into USB while its VIN is powered, unless your board allows both. Switch the 12 V off to flash it.
+- Capacitors have a polarity: stripe to ground.
 
 ---
 
@@ -124,7 +128,7 @@ commanded angle matches the true mechanical angle.
 
 ```
    ESP32 GPIO (13 / 25 / 26) ──► MG995 signal (orange)
-                    servo 5–6 V PSU (+) ──► MG995 V+ (red)
+                    6 V servo rail (+)  ──► MG995 V+ (red)
                     common GND        ──► MG995 GND (brown)
 
    ★ Servo power comes from the PSU, never the ESP32 5V pin.
@@ -148,11 +152,11 @@ closed (NC) contacts**. One button stops both arms.
 
    Each arm:   relay coil (−) ── transistor / logic-level MOSFET ── GND
                                       ▲ gate
-               GPIO 27 ───────────────┤
+               GPIO 27 ── 220 Ω ──────┤
                                       └── 10 kΩ ── GND
                flyback diode across the coil (stripe to +)
 
-               servo PSU (+) ── fuse ──[ relay NO contact ]── J1, J2, J3 V+
+               6 V (+) ── 10 A fuse ──[ relay NO contact ]── J1, J2, J3 V+
 
    Contact 2: tells both ESP32s, and proves the wire is intact
 
@@ -182,32 +186,44 @@ closed (NC) contacts**. One button stops both arms.
 - The servos go limp when power is cut. The arms move in a flat plane, so they
   do not fall, but they can coast briefly.
 
-### Pickup sensor (active low to GND)
+### Pickup sensor
+
+A bare TCRT5000 next to the magnet. It holds an infrared LED (blue or clear lens) and a phototransistor (black lens).
 
 ```
-   ESP32 GPIO 33 (internal INPUT_PULLUP) ── sensor ── GND
-   LOW → telemetry pickup=true after magnet settle
+   3V3 ── 220 Ω ── LED anode      LED cathode ── GND
+
+   3V3 ── 470 Ω ── 10 kΩ trimmer ──┬── GPIO 33
+                                   └── transistor collector      emitter ── GND
 ```
+
+A white puck rim under the sensor reflects light, the transistor conducts, and GPIO 33 goes **LOW** (`pickup=true`).
+Check the pins with your part's datasheet, and look at the LED through a phone camera: it should glow faintly.
+
+Set the trimmer with a multimeter on GPIO 33, under the lighting you will play in:
+
+- with the magnet centred over a puck: below **0.5 V**
+- over an empty light cell, an empty dark cell, and at rest: above **2.8 V**
+
+More resistance makes it more sensitive. The sensor sees that a puck is **under** the magnet, not that the magnet holds it.
+Without a sensor, leave GPIO 33 open and set `CHESS_ROBOT_PICKUP_SENSOR=0` on the PC.
 
 ### Electromagnet
 
 ```
-   ESP32 GPIO 23 (MAGNET)
-        │
-        ▼ gate
-   ┌────────────┐     magnet rail (+)
-   │ N-MOSFET / │◄──── or relay module VCC
-   │ driver mod │
-   └─────┬──────┘
-         │ drain / switched side
-         ▼
-      electromagnet coil
-         │
-        GND (common)
+   12 V ──┬── magnet ──┬── MOSFET drain (IRLZ44N, middle pin and tab)
+          └─ 1N4007 ───┘        source ── GND
+             stripe to 12 V
 
-   Flyback diode across coil if driving an inductive load directly.
-   Default: HIGH = magnet ON, LOW = OFF (after SET_MAGNET).
+   GPIO 23 ── 220 Ω ──┬── MOSFET gate
+                      └── 10 kΩ ── GND
 ```
+
+HIGH switches the magnet on. The relay coil on GPIO 27 uses the same circuit with its own MOSFET, 220 Ω, 10 kΩ and diode,
+except that its supply comes through e-stop contact 1.
+
+These magnets are not made to stay on for long. The firmware switches the magnet off after 60 s without a command.
+If it gets too hot to touch during play, pause the game and use a magnet rated for continuous duty.
 
 ---
 
@@ -230,7 +246,7 @@ closed (NC) contacts**. One button stops both arms.
         GND ────────┼─► common ground (servos + logic)     │
                     └──────────────────────────────────────┘
 
-   Servo V+ (red) goes to the 5–6 V servo PSU, not the ESP32.
+   Servo V+ (red) goes to the 6 V servo rail, not the ESP32.
 ```
 
 Duplicate this block for the second arm with its own ESP32, MAC, and `ARM_ID`.
@@ -245,7 +261,7 @@ Duplicate this block for the second arm with its own ESP32, MAC, and `ARM_ID`.
 | White arm | `ARM_ID "WHITE"`, `GATEWAY_MAC` | `firmware/esp32_arm_receiver/` |
 | Black arm | `ARM_ID "BLACK"`, `GATEWAY_MAC` | same sketch, second flash |
 
-Print MACs once with a small Wi‑Fi sketch (`WiFi.macAddress()`) and paste real values (placeholder `0xFF…` / `0xAA…` will not route).
+Each board prints its own address on the serial monitor (115200 baud) when it starts. Paste those values in (placeholder `0xFF…` / `0xAA…` will not route).
 
 ---
 
@@ -267,16 +283,15 @@ Print MACs once with a small Wi‑Fi sketch (`WiFi.macAddress()`) and paste real
 ## 8. Bring-up order (electrical)
 
 1. Power **logic only** (gateway + one arm ESP32 on USB). Confirm the radio link with `python -m chess_robot status`.
-2. Add **servo PSU** with no load; check 5–6 V under a single servo.
+2. Add the **12 V supply and converters** with no load; check 6 V at the converter's output.
 3. Wire the **e-stop and relay before any servo**, and test them with no servos connected:
    - `python -m chess_robot status`: button out reports `DONE`; button pressed reports `emergency stop`.
    - Unplug the GPIO 32 wire: `status` must report `emergency stop`.
-   - Run `python -m chess_robot home --arm white`, confirm, and check 5–6 V on the servo rail. Press the button: the voltage must drop.
+   - Run `python -m chess_robot home --arm white`, confirm, and check 6 V on the servo rail. Press the button: the voltage must drop.
    - Run `home` again, then disconnect GPIO 32 from the button and tie it to GND so the ESP32 sees no
      stop. Press the button: the voltage must **still** drop. Put the wire back.
-4. Wire **one joint** signal + power with its link and horn **removed**, and home the arm. The shaft goes to its
-   rest angle. Press the button, fit the horn so the link sits in the rest pose, home again, then nudge it with
-   `python -m chess_robot jog --joint shoulder --deg 5`. Repeat per joint.
+4. Connect the three servos while they lie next to the arm, home them, and build them in at that angle:
+   [assembly, step 6](assembly.md#6-fit-the-servos-at-the-right-angle).
 5. Wire the magnet and pickup; check pickup telemetry after `magnet --state on`.
 6. Repeat for second arm; set MACs; full dual-arm keep-out test.
 
@@ -284,6 +299,8 @@ Print MACs once with a small Wi‑Fi sketch (`WiFi.macAddress()`) and paste real
 
 ## 9. Related docs
 
+- [Parts list](parts_list.md)
+- [Assembly guide](assembly.md)
 - [Hardware bring-up](hardware.md)
 - [Build dimensions](build_dimensions.md)
 - [Architecture](architecture.md)
