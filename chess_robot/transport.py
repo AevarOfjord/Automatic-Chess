@@ -87,6 +87,15 @@ class SerialGatewayTransport(GatewayTransport):
         self.serial.reset_input_buffer()
 
     def exchange(self, command: ArmCommand, timeout_s: float) -> ArmResponse:
+        try:
+            return self._exchange(command, timeout_s)
+        except OSError as exc:  # includes serial.SerialException: the cable was pulled
+            log.error("serial port failed: %s", exc)
+            return ArmResponse(
+                command.command_id, command.arm, Status.FAULT, f"USB connection lost ({exc})"
+            )
+
+    def _exchange(self, command: ArmCommand, timeout_s: float) -> ArmResponse:
         wire = command.to_wire()
         log.debug("TX %s", wire.decode("utf-8", errors="replace").strip())
         self.serial.write(wire)
@@ -97,7 +106,7 @@ class SerialGatewayTransport(GatewayTransport):
                 continue
             try:
                 response = ArmResponse.from_wire(raw)
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError, AttributeError):
                 log.debug("ignored non-JSON serial line: %r", raw[:80])
                 continue
             if response.command_id != command.command_id:
