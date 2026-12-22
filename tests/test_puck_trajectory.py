@@ -60,12 +60,15 @@ class PuckTrajectoryTests(unittest.TestCase):
         self.assertEqual(path.points[-1], BoardLayout(config).square("e4"))
         self.assertNotIn("W_P_e2", {obstacle.token_id for obstacle in path.obstacles})
 
-    def test_exterior_rim_is_offered_as_a_candidate(self) -> None:
+    def test_border_lane_goes_outside_the_grid_but_stays_on_the_table(self) -> None:
         planner = PuckTrajectoryPlanner()
         points = planner._candidate_points(Point(0, 0), Point(10, 10), [])
         cfg = planner.config
-        outside_y = cfg.table_origin_y_mm - 40.0
-        self.assertTrue(any(abs(point.y_mm - outside_y) < 1.0 for point in points))
+        self.assertTrue(any(point.y_mm < cfg.table_origin_y_mm for point in points))
+        radius = planner.puck.puck_radius_mm
+        for point in points:
+            self.assertLess(abs(point.x_mm) + radius, cfg.table_width_mm / 2 + cfg.table_border_mm)
+            self.assertLess(abs(point.y_mm) + radius, cfg.table_height_mm / 2 + cfg.table_border_mm)
 
     def test_plan_transfers_matches_game_and_visual_pathing(self) -> None:
         inventory = PhysicalInventory()

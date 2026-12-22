@@ -197,7 +197,11 @@ class ResetPlanner:
                 continue
             try:
                 path_planner.plan_transfer(
-                    state, transfer.token_id, transfer.source, transfer.destination
+                    state,
+                    transfer.token_id,
+                    transfer.source,
+                    transfer.destination,
+                    transfer.arm,
                 )
             except TrajectoryPlanningError:
                 continue
@@ -210,11 +214,14 @@ class ResetPlanner:
         homes = {token.token_id: board_location(token.original_square or "") for token in misplaced}
         for token in misplaced:
             source = state.location_of(token.token_id)
+            arm = self._arm_for_source(source, token.color)
             for destination in self._empty_staging_locations(state):
                 if destination == source:
                     continue
                 try:
-                    path = path_planner.plan_transfer(state, token.token_id, source, destination)
+                    path = path_planner.plan_transfer(
+                        state, token.token_id, source, destination, arm
+                    )
                 except TrajectoryPlanningError:
                     continue
                 # Prefer completing a token's reset, then moving a board puck
@@ -222,7 +229,6 @@ class ResetPlanner:
                 home_score = 0.0 if destination == homes[token.token_id] else 1.0
                 source_score = 0.0 if source.startswith("board:") else 1.0
                 storage_score = 0.0 if not destination.startswith("board:") else 1.0
-                arm = self._arm_for_source(source, token.color)
                 candidates.append(
                     (
                         (home_score, source_score + storage_score, path.travel_mm),

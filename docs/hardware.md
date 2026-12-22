@@ -59,9 +59,12 @@ Default in `RobotConfig`:
 - Fixed tool height (no Z lift axis).
 - Three rotary joints per arm (shoulder / elbow / wrist); wire waypoints are
   `[shoulder°, elbow°, wrist°, z_mm, speed, acceleration]`.
-- MG995 PWM servos are absolute-position. The arm firmware slews smoothly
-  toward each waypoint; `speed` is clamped to a safe deg/s window and
-  `acceleration` / `z_mm` are ignored by the servo build.
+- MG995 PWM servos are absolute-position. The arm firmware moves all three
+  joints together, so they start and finish each waypoint at the same time. The
+  PC relies on that to keep a carried piece within 1 mm of its planned line
+  (`chess_robot/arm_path.py`), so PC and arm firmware must be updated together.
+  `speed` applies to the joint with the furthest to go and is clamped to a safe
+  deg/s window; `acceleration` / `z_mm` are ignored by the servo build.
 - Electromagnet on at source center → planar XY path → magnet off at destination.
 - Weak board-cell magnets help snap steel-insert pucks to cell centers after release.
 - **Keep-out policy:** only one arm works the table at a time; the opposite arm is parked first
