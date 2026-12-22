@@ -14,12 +14,14 @@ import numpy as np
 
 from .config import ArmConfig
 
-JOINT_RADIUS_MM = 24.0  # bearing housing at each end of link 1 and at the wrist
-LINK_HALF_WIDTH_MM = 14.0  # links 1 and 3 between the housings
+SHOULDER_RADIUS_MM = 31.0  # bearing housing at the shoulder, around the larger bearings
+JOINT_RADIUS_MM = 24.0  # bearing housing at the elbow and at the wrist
+UPPER_ARM_HALF_WIDTH_MM = 19.0  # link 1 between the housings; room for its aluminium rods
+LINK_HALF_WIDTH_MM = 14.0  # link 3 between the housings
 TIP_RADIUS_MM = 12.0  # upper part of link 3 above the magnet
 LOWER_LINK_HALF_WIDTH_MM = 16.0  # link 2, including the round ends
 TOOL_RADIUS_MM = 18.0  # magnet and pickup sensor, below link 3
-BASE_POST_RADIUS_MM = 16.0  # post under the shoulder, at the height of link 2
+BASE_POST_RADIUS_MM = 20.0  # post under the shoulder, at the height of link 2
 MARGIN_MM = 4.0  # servo error, play and cables
 
 Array = np.ndarray
@@ -89,16 +91,17 @@ class ArmClearance:
         p_base, p_elbow, p_wrist, p_tool = (
             np.broadcast_to(point, base.shape) for point in self._parked
         )
-        joint, link, tip = JOINT_RADIUS_MM, LINK_HALF_WIDTH_MM, TIP_RADIUS_MM
+        shoulder, joint = SHOULDER_RADIUS_MM, JOINT_RADIUS_MM
+        upper, link, tip = UPPER_ARM_HALF_WIDTH_MM, LINK_HALF_WIDTH_MM, TIP_RADIUS_MM
         lower, head = LOWER_LINK_HALF_WIDTH_MM, TOOL_RADIUS_MM
         post = BASE_POST_RADIUS_MM
 
         # Outlines as rounded bars: two end points and a radius.
-        link_1 = [(base, elbow, link), (base, base, joint), (elbow, elbow, joint)]
+        link_1 = [(base, elbow, upper), (base, base, shoulder), (elbow, elbow, joint)]
         link_3 = [(wrist, tool, link), (wrist, wrist, joint), (tool, tool, tip)]
         parked = [
-            (p_base, p_elbow, link),
-            (p_base, p_base, joint),
+            (p_base, p_elbow, upper),
+            (p_base, p_base, shoulder),
             (p_elbow, p_elbow, joint),
             (p_wrist, p_tool, link),
             (p_wrist, p_wrist, joint),

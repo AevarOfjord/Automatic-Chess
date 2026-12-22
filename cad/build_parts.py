@@ -10,6 +10,7 @@ with z = 0 at the play surface. STL files are turned and dropped onto the print 
 from __future__ import annotations
 
 import math
+from functools import partial
 from pathlib import Path
 
 import cadquery as cq
@@ -44,20 +45,18 @@ def circle_points(count: int, diameter: float, x: float = 0, start_deg: float = 
     ]
 
 
-RING_SCREWS = {"count": 4, "diameter": 42.6}
-
-
-def joint_cut(x: float, along: int) -> cq.Workplane:
+def joint_cut(x: float, along: int, joint: d.Joint = d.SMALL) -> cq.Workplane:
     """Everything removed for one bearing and servo. ``along`` is where the servo points."""
-    cut = cylinder(d.BEARING_BORE, d.Z_UPPER - 1, d.Z_BEARING_TOP, x)
+    cut = cylinder(joint.bore, d.Z_UPPER - 1, d.Z_BEARING_TOP, x)
     pocket_floor = d.Z_SERVO - d.SERVO_FLANGE_TO_BOSS - 1.5
-    chamber_top = d.Z_HORN_BOTTOM + 2.0
-    cut = cut.union(cylinder(d.LIP_BORE, d.Z_BEARING_TOP - 1, chamber_top, x))
+    # The wide chamber closes sooner, so that it misses the servo's inserts.
+    chamber_top = d.Z_HORN_BOTTOM + (2.0 if joint is d.SMALL else -0.9)
+    cut = cut.union(cylinder(joint.lip, d.Z_BEARING_TOP - 1, chamber_top, x))
     # Close the round chamber at 45 degrees, so it prints without support inside.
-    slope = d.LIP_BORE / 2 - d.SERVO_W / 2
+    slope = joint.lip / 2 - d.SERVO_W / 2
     cone = (
         cq.Workplane("XY", origin=(x, 0, chamber_top))
-        .circle(d.LIP_BORE / 2)
+        .circle(joint.lip / 2)
         .workplane(offset=slope)
         .circle(d.SERVO_W / 2)
         .loft()
@@ -76,51 +75,75 @@ def joint_cut(x: float, along: int) -> cq.Workplane:
     if along < 0:
         pocket = pocket.rotate((0, 0, 0), (0, 0, 1), 180)
     cut = cut.union(pocket.translate((x, 0, 0)))
-    pilot = circle_points(**RING_SCREWS, x=x)
+    pilot = circle_points(4, joint.screws, x)
     return cut.union(holes(pilot, 2.1, d.Z_UPPER - 1, d.Z_UPPER + 10))
 
 
-def cable_slots(xs, z_top: float) -> cq.Workplane:
+def cable_slots(xs, z_top: float, half: float = d.LINK_HALF) -> cq.Workplane:
     """Pairs of slots through the top edges for cable ties."""
     cut = None
     for x in xs:
         tunnel = (
-            cq.Workplane("XZ", origin=(x, d.LINK_HALF + 1, z_top - 5))
+            cq.Workplane("XZ", origin=(x, half + 1, z_top - 5))
             .rect(4.5, 2.2)
-            .extrude(2 * d.LINK_HALF + 2)
+            .extrude(2 * half + 2)
         )
         cut = tunnel if cut is None else cut.union(tunnel)
     return cut
 
 
-def link_1() -> cq.Workplane:
-    body = box(0, d.L1, d.LINK_HALF, d.Z_UPPER, d.Z_SERVO)
-    for x in (0.0, d.L1):
-        body = body.union(cylinder(2 * d.JOINT_R, d.Z_UPPER, d.Z_SERVO, x))
-    body = body.cut(joint_cut(0, 1)).cut(joint_cut(d.L1, -1))
-    return body.cut(cable_slots((60, 100, 140), d.Z_SERVO))
-
-
-def link_2() -> cq.Workplane:
-    body = box(0, d.L2, d.LOWER_HALF, d.Z_LOWER_BOTTOM, d.Z_LOWER_TOP)
-    for x in (0.0, d.L2):
-        body = body.union(cylinder(2 * d.LOWER_HALF, d.Z_LOWER_BOTTOM, d.Z_LOWER_TOP, x))
-    for x in (0.0, d.L2):
-        body = body.union(hub(x)).cut(hub_cut(x))
-    return body
-
-
-def hub(x: float) -> cq.Workplane:
-    """Shoulder and boss that carry the two bearings' inner rings."""
-    boss_top = d.Z_BEARING_TOP - 0.3  # the cap must press on the ring, not on the boss
-    return cylinder(d.CAP_D, d.Z_LOWER_TOP, d.Z_BEARING_1, x).union(
-        cylinder(d.BEARING_BOSS, d.Z_BEARING_1 - 0.01, boss_top, x)
+def along_x(diameter: float, x0: float, x1: float, y: float, heights) -> cq.Workplane:
+    """Round bars along x, at +y and -y and at each height."""
+    return (
+        cq.Workplane("YZ", origin=(x0, 0, 0))
+        .pushPoints([(side * y, z) for side in (-1, 1) for z in heights])
+        .circle(diameter / 2)
+        .extrude(x1 - x0)
     )
 
 
-def hub_cut(x: float) -> cq.Workplane:
-    top = d.Z_BEARING_TOP
-    return holes(circle_points(4, d.HORN_CIRCLE, x), d.INSERT_D, top - 9, top + 1)
+def rods_1() -> cq.Workplane:
+    """The four aluminium rods in link 1. Bought and cut, not printed."""
+    return along_x(d.ROD_D, d.ROD_1_FROM, d.ROD_1_FROM + d.ROD_1_L, d.ROD_1_Y, d.ROD_1_Z)
+
+
+def rods_2() -> cq.Workplane:
+    """The four aluminium rods in link 2."""
+    return along_x(d.ROD_D, d.ROD_2_FROM, d.ROD_2_FROM + d.ROD_2_L, d.ROD_2_Y, d.ROD_2_Z)
+
+
+def link_1() -> cq.Workplane:
+    half = d.UPPER_ARM_HALF
+    body = box(0, d.L1, half, d.Z_UPPER, d.Z_SERVO)
+    for x, joint in ((0.0, d.LARGE), (d.L1, d.SMALL)):
+        body = body.union(cylinder(2 * joint.housing, d.Z_UPPER, d.Z_SERVO, x))
+    body = body.cut(joint_cut(0, 1, d.LARGE)).cut(joint_cut(d.L1, -1))
+    # The rods go in through the back of the shoulder housing, up to a closed end.
+    end = d.ROD_1_FROM + d.ROD_1_L + 0.5
+    body = body.cut(along_x(d.ROD_HOLE, -d.SHOULDER_R - 1, end, d.ROD_1_Y, d.ROD_1_Z))
+    return body.cut(cable_slots((60, 100, 140), d.Z_SERVO, half))
+
+
+def link_2() -> cq.Workplane:
+    z0, z1 = d.Z_LOWER_BOTTOM, d.Z_LOWER_TOP
+    body = box(0, d.L2, d.LOWER_HALF, z0, z1)
+    for x in (0.0, d.L2):
+        body = body.union(cylinder(2 * d.LOWER_HALF, z0, z1, x)).union(hub(x))
+    body = body.cut(along_x(d.ROD_HOLE, -30, d.L2 + 30, d.ROD_2_Y, d.ROD_2_Z))
+    for x in (0.0, d.L2):  # M3 x 50 countersunk screws from below, into the horn
+        for px, py in circle_points(4, d.HORN_CIRCLE, x):
+            sink = cq.Workplane("XY", origin=(px, py, z0)).circle(3.3).workplane(offset=1.8)
+            body = body.cut(sink.circle(d.M3 / 2).loft())
+            body = body.cut(cylinder(d.M3, z0 - 1, d.Z_BEARING_TOP + 1, px, py))
+    return body
+
+
+def hub(x: float, joint: d.Joint = d.SMALL) -> cq.Workplane:
+    """Shoulder and boss that carry the two bearings' inner rings."""
+    boss_top = d.Z_BEARING_TOP - 0.3  # the cap must press on the ring, not on the boss
+    return cylinder(joint.collar, d.Z_LOWER_TOP, d.Z_BEARING_1, x).union(
+        cylinder(joint.boss, d.Z_BEARING_1 - 0.01, boss_top, x)
+    )
 
 
 def link_3() -> cq.Workplane:
@@ -207,12 +230,16 @@ def base() -> cq.Workplane:
     post = cylinder(2 * d.POST_R, z0, d.Z_LOWER_TOP)
     foot = (
         cq.Workplane("XY", origin=(0, 0, z0 + d.BASE_PLATE_T))
-        .circle(d.POST_R + 6)
-        .workplane(offset=6)
+        .circle(d.POST_R + 4)
+        .workplane(offset=4)
         .circle(d.POST_R)
         .loft()
     )
-    body = plate.union(post).union(foot).union(hub(0)).cut(hub_cut(0))
+    body = plate.union(post).union(foot).union(hub(0, d.LARGE))
+    top = d.Z_BEARING_TOP
+    body = body.cut(holes(circle_points(4, d.HORN_CIRCLE), d.INSERT_D, top - 9, top + 1))
+    clamps = circle_points(4, d.BASE_BOLT_CIRCLE, start_deg=0.0)
+    body = body.cut(holes(clamps, 5.5, z0 - 1, top)).cut(holes(clamps, 9.5, top - 6.3, top + 1))
     bolts = [(sx * 43, y_mid + sy * 18) for sx in (-1, 1) for sy in (-1, 1)]
     body = body.cut(holes(bolts, 5.5, z0 - 1, z0 + d.BASE_PLATE_T + 1))
     # Notch on the edge that touches the play surface: line it up with x = 0.
@@ -220,28 +247,26 @@ def base() -> cq.Workplane:
     return body.cut(notch.intersect(box(-10, 10, 60, z0 - 1, z0 + d.BASE_PLATE_T + 1)))
 
 
-def bearing_ring() -> cq.Workplane:
-    ring = cylinder(2 * d.JOINT_R - 0.5, 0, d.RING_T).cut(cylinder(d.CAP_D + 2.4, -1, 9))
-    for x, y in circle_points(**RING_SCREWS):
-        ring = ring.cut(cylinder(2.8, -1, 9, x, y))
-    return ring
+def bearing_ring(joint: d.Joint = d.SMALL) -> cq.Workplane:
+    ring = cylinder(2 * joint.housing - 0.5, 0, d.RING_T).cut(cylinder(joint.collar + 2.4, -1, 9))
+    return ring.cut(holes(circle_points(4, joint.screws), 2.8, -1, 9))
 
 
-def outer_spacer() -> cq.Workplane:
-    return cylinder(d.BEARING_OD - 0.4, 0, d.BEARING_SPREAD).cut(
-        cylinder(d.BEARING_OD - 4.4, -1, 20)
+def outer_spacer(joint: d.Joint = d.SMALL) -> cq.Workplane:
+    return cylinder(joint.outer - 0.4, 0, d.BEARING_SPREAD).cut(
+        cylinder(joint.outer - 4.4, -1, 20)
     )
 
 
-def inner_spacer() -> cq.Workplane:
+def inner_spacer(joint: d.Joint = d.SMALL) -> cq.Workplane:
     # 0.1 mm shorter than the outer one: tightening the cap takes the play out.
-    return cylinder(d.BEARING_ID + 4.0, 0, d.BEARING_SPREAD - 0.1).cut(
-        cylinder(d.BEARING_ID + 0.3, -1, 20)
+    return cylinder(joint.inner + 4.0, 0, d.BEARING_SPREAD - 0.1).cut(
+        cylinder(joint.inner + 0.3, -1, 20)
     )
 
 
-def hub_cap() -> cq.Workplane:
-    cap = cylinder(d.CAP_D - 1.0, 0, d.CAP_T)
+def hub_cap(joint: d.Joint = d.SMALL) -> cq.Workplane:
+    cap = cylinder(joint.collar - 1.0, 0, d.CAP_T)
     return cap.cut(holes(circle_points(4, d.HORN_CIRCLE), d.M3, -1, 9))
 
 
@@ -255,14 +280,16 @@ def puck() -> cq.Workplane:
 
 
 def fit_gauge() -> cq.Workplane:
-    """Print first: checks the servo pocket, its screw holes, a bearing hole and a boss."""
+    """Print first: servo pocket and its screw holes, a bearing hole, a boss, a rod hole."""
     z0 = d.Z_BEARING_2
     body = box(-24, 42, d.LINK_HALF, z0, d.Z_SERVO).union(cylinder(2 * d.JOINT_R, z0, d.Z_SERVO))
     body = body.cut(joint_cut(0, 1)).translate((0, 0, -z0))
-    boss = cylinder(d.CAP_D, 0, 3, 0, 48).union(cylinder(d.BEARING_BOSS, 0, 12, 0, 48))
+    boss = cylinder(d.SMALL.collar, 0, 3, 0, 48).union(cylinder(d.SMALL.boss, 0, 12, 0, 48))
     boss = boss.cut(holes([(x, y + 48) for x, y in circle_points(4, d.HORN_CIRCLE)], d.INSERT_D, 3, 13))
-    return body.union(boss).union(box(-5, 5, 60, 0, 3).intersect(
-        cq.Workplane("XY", origin=(0, 30, -1)).rect(10, 20).extrude(9)))
+    rod = box(-12, 12, 6, 0, 12).cut(along_x(d.ROD_HOLE, -13, 13, 0, (6,))).translate((0, 68, 0))
+    strip = cq.Workplane("XY", origin=(0, 46, 0)).rect(10, 52).extrude(3)
+    boss = boss.union(strip.cut(cylinder(20, -1, 9, 0, 48)))
+    return body.union(boss).union(rod)
 
 
 def camera_mount() -> cq.Workplane:
@@ -281,10 +308,14 @@ PARTS = {
     "link_2": (link_2, 2, False),
     "link_3": (link_3, 2, False),
     "tool_head": (tool_head, 2, True),
-    "bearing_ring": (bearing_ring, 6, False),
-    "outer_spacer": (outer_spacer, 6, False),
-    "inner_spacer": (inner_spacer, 6, False),
-    "hub_cap": (hub_cap, 6, False),
+    "bearing_ring": (bearing_ring, 4, False),
+    "outer_spacer": (outer_spacer, 4, False),
+    "inner_spacer": (inner_spacer, 4, False),
+    "hub_cap": (hub_cap, 4, False),
+    "shoulder_ring": (partial(bearing_ring, d.LARGE), 2, False),
+    "shoulder_outer_spacer": (partial(outer_spacer, d.LARGE), 2, False),
+    "shoulder_inner_spacer": (partial(inner_spacer, d.LARGE), 2, False),
+    "shoulder_cap": (partial(hub_cap, d.LARGE), 2, False),
     "magnet_shim": (magnet_shim, 8, False),
     "puck": (puck, 32, False),
     "camera_mount": (camera_mount, 1, False),
@@ -310,10 +341,10 @@ def horn() -> cq.Workplane:
     return disc.union(heads).cut(cylinder(5.9, z - 1, z + 9))
 
 
-def bearings() -> cq.Workplane:
+def bearings(joint: d.Joint = d.SMALL) -> cq.Workplane:
     out = None
     for z in (d.Z_BEARING_1, d.Z_BEARING_2):
-        one = cylinder(d.BEARING_OD, z, z + d.BEARING_W).cut(cylinder(d.BEARING_ID, z - 1, z + 20))
+        one = cylinder(joint.outer, z, z + d.BEARING_W).cut(cylinder(joint.inner, z - 1, z + 20))
         out = one if out is None else out.union(one)
     return out
 
@@ -337,6 +368,8 @@ def arm_solids(shoulder: float, elbow: float, wrist: float) -> dict[str, cq.Work
     solids = {
         "link_1": place(link_1(), a1),
         "link_2": place(link_2(), a2, ex, ey),
+        "link_1_rods": place(rods_1(), a1),
+        "link_2_rods": place(rods_2(), a2, ex, ey),
         "link_3": place(link_3(), a3, wx, wy),
         "tool_head": place(tool_head(), a3, tx, ty),
         "magnet": place(magnet(), 0, tx, ty),
@@ -344,13 +377,14 @@ def arm_solids(shoulder: float, elbow: float, wrist: float) -> dict[str, cq.Work
     # name, x, y, angle of the servo body, angle of the hub below it
     joints = (("shoulder", 0, 0, a1, 0), ("elbow", ex, ey, a1 + 180, a2), ("wrist", wx, wy, a3, a2))
     for name, x, y, turned, lower in joints:
+        size = d.LARGE if name == "shoulder" else d.SMALL
         solids[f"{name}_servo"] = place(servo(), turned, x, y)
         solids[f"{name}_horn"] = place(horn(), lower, x, y)
-        solids[f"{name}_bearings"] = place(bearings(), 0, x, y)
-        solids[f"{name}_ring"] = place(bearing_ring(), turned, x, y, d.Z_RING)
-        solids[f"{name}_outer_spacer"] = place(outer_spacer(), 0, x, y, d.Z_BEARING_1 + d.BEARING_W)
-        solids[f"{name}_inner_spacer"] = place(inner_spacer(), 0, x, y, d.Z_BEARING_1 + d.BEARING_W)
-        solids[f"{name}_cap"] = place(hub_cap(), lower, x, y, d.Z_BEARING_TOP)
+        solids[f"{name}_bearings"] = place(bearings(size), 0, x, y)
+        solids[f"{name}_ring"] = place(bearing_ring(size), turned, x, y, d.Z_RING)
+        solids[f"{name}_outer_spacer"] = place(outer_spacer(size), 0, x, y, d.Z_BEARING_1 + d.BEARING_W)
+        solids[f"{name}_inner_spacer"] = place(inner_spacer(size), 0, x, y, d.Z_BEARING_1 + d.BEARING_W)
+        solids[f"{name}_cap"] = place(hub_cap(size), lower, x, y, d.Z_BEARING_TOP)
     return solids
 
 
@@ -375,7 +409,11 @@ def assembly() -> cq.Assembly:
         arm = cq.Assembly(name=name)
         arm.add(base().translate((0, -d.BASE_Y, 0)), name=f"{name}_base", color=dark)
         for part, solid in arm_solids(pose[0] + d.ARM.forward_angle_deg, *pose[1:]).items():
-            shade = dark if part == "link_2" or "servo" in part else white if "link" in part else metal
+            shade = metal
+            if part == "link_2" or "servo" in part:
+                shade = dark
+            elif part in ("link_1", "link_3"):
+                shade = white
             arm.add(solid.translate((0, -d.BASE_Y, 0)), name=f"{name}_{part}", color=shade)
         out.add(arm, name=name, loc=location)
     for sx in (-1, 1):
