@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
+from .arm_path import ArmPath, ArmPathError
 from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
 from .inventory import PhysicalInventory
@@ -167,6 +168,7 @@ class DualArmHardware:
         Hobby servos cannot report where they are, and they jump to their target
         at full speed when powered. Only a person can say the arm is at rest.
         """
+        self._return_to_rest(arm)
         try:
             self._send(ArmCommand(arm, Action.HOME))
         except PositionUnknownFault as exc:
@@ -187,11 +189,42 @@ class DualArmHardware:
     def park(self, arm: ArmId) -> ArmResponse:
         cfg = self.config.arm(arm)
         pose = self._home_pose(arm)
+        self._return_to_rest(arm)
         payload = {"p": pose.as_wire(cfg.fixed_tool_z_mm, self.config.travel_speed_dps)}
         response = self._send(ArmCommand(arm, Action.PARK, payload))
         self.last_pose[arm] = pose
         self.parked[arm] = True
         return response
+
+    def _stops_between(self, arm: ArmId, start: JointPose, end: JointPose) -> list[JointPose]:
+        """Stops that keep the arm's links apart on the way between two poses."""
+        try:
+            return list(self.trajectory_planner.arm_planners[arm].transit(start, end))
+        except ArmPathError as exc:
+            raise MotionFault(f"{arm.value} would touch itself or the parked arm: {exc}") from exc
+
+    def _return_to_rest(self, arm: ArmId) -> None:
+        """Drive the detour, if the direct way to rest is not clear.
+
+        HOME and PARK go straight to rest. Nothing happens here when the arm does
+        not know where it is: it is unpowered then and will be placed by hand.
+        """
+        pose = self.last_pose[arm]
+        if pose is None:
+            try:
+                telemetry = self.status(arm).telemetry
+            except MotionFault:
+                return
+            angles = telemetry.get("deg")
+            if telemetry.get("homed") is not True or not isinstance(angles, list):
+                return
+            pose = JointPose(*(float(angle) for angle in angles))
+        stops = self._stops_between(arm, pose, self._home_pose(arm))
+        if stops:
+            z_mm = self.config.arm(arm).fixed_tool_z_mm
+            self._trajectory(
+                arm, [(stop, z_mm) for stop in stops], speed_dps=self.config.travel_speed_dps
+            )
 
     def park_all(self) -> None:
         for arm in self.installed_arms:
@@ -240,9 +273,13 @@ class DualArmHardware:
         self._check_joint_limits(arm, pose)
         with self.workspace_lock:
             self.ensure_parked(arm.opposite)
+            start = self.last_pose[arm] or self._home_pose(arm)
+            route = [*self._stops_between(arm, start, pose), pose]
             # Supervised moves (jog, precision test) use the calmer carrying speed.
             self._trajectory(
-                arm, [(pose, cfg.fixed_tool_z_mm)], speed_dps=self.config.carry_speed_dps
+                arm,
+                [(stop, cfg.fixed_tool_z_mm) for stop in route],
+                speed_dps=self.config.carry_speed_dps,
             )
 
     def _reported_pose(self, arm: ArmId) -> JointPose:
@@ -268,6 +305,7 @@ class DualArmHardware:
             raise ValueError(f"joint must be shoulder/elbow/wrist, got {joint!r}")
         angles[joint] += delta_deg
         target = JointPose(angles["shoulder"], angles["elbow"], angles["wrist"])
+        self.last_pose[arm] = base
         self.move_to_pose(arm, target)
         return target
 
@@ -293,7 +331,7 @@ class DualArmHardware:
             # Keep-out policy: only one arm may work the table; park the opposite arm first.
             log.debug("transfer %s %s -> %s token=%s", arm.value, source, destination, token_id)
             self.ensure_parked(arm.opposite)
-            self._pick_up(arm, park_pose, arm_path.pickup, source)
+            self._pick_up(arm, park_pose, arm_path, source)
             arrived = self._trajectory(
                 arm,
                 [(pose, cfg.fixed_tool_z_mm) for pose in arm_path.carry],
@@ -325,15 +363,17 @@ class DualArmHardware:
             and response.telemetry.get("pickup") is holding
         )
 
-    def _pick_up(self, arm: ArmId, rest: JointPose, pickup: JointPose, source: str) -> None:
+    def _pick_up(self, arm: ArmId, rest: JointPose, arm_path: ArmPath, source: str) -> None:
         """Fetch the piece at ``source``, approaching it again if the magnet misses."""
         z_mm = self.config.arm(arm).fixed_tool_z_mm
         for attempt in range(1, self.config.pickup_attempts + 1):
             # Every approach starts from rest: arriving anew takes up the servo play
             # again, which a second try from the same spot would not.
+            back = reversed(arm_path.approach) if attempt > 1 else ()
+            route = (*back, rest, *arm_path.approach, arm_path.pickup)
             self._trajectory(
                 arm,
-                [(rest, z_mm), (pickup, z_mm)],
+                [(pose, z_mm) for pose in route],
                 speed_dps=self.config.travel_speed_dps,
             )
             response = self._set_magnet(

@@ -4,7 +4,9 @@ A collision-free puck route is a polyline in table millimetres, but the arm
 controllers only accept joint waypoints and interpolate between them in joint
 space. This module turns the polyline into joint waypoints such that the
 *interpolated* motion stays on the line, and the arm never switches posture
-while it is holding a piece.
+while it is holding a piece. Every motion also keeps the arm's own links apart
+and clear of the parked arm (``clearance.py``), including the way from rest to
+the pickup and back.
 
 ``interpolate_joints`` is the reference for the firmware's motion between two
 waypoints: every joint covers the same fraction of its travel at the same time.
@@ -17,6 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .clearance import ArmClearance
 from .config import ArmConfig
 from .geometry import JointPose, Point, ScaraKinematics
 
@@ -27,6 +30,10 @@ MAX_JOINT_CHANGE_DEG = 12.0
 # Largest distance the magnet may stray from the planned line between waypoints.
 PATH_TOLERANCE_MM = 1.0
 _CHECK_STEP_DEG = 1.0
+# Largest joint step between checks of the space around the arm.
+_CLEARANCE_STEP_DEG = 2.0
+# Spacing of the poses tried as a stop on the way when the direct move would touch.
+_VIA_STEP_DEG = 15.0
 
 
 class ArmPathError(RuntimeError):
@@ -35,9 +42,15 @@ class ArmPathError(RuntimeError):
 
 @dataclass(frozen=True)
 class ArmPath:
-    """Joint waypoints for one carry, including the pickup pose at index 0."""
+    """Joint waypoints for one carry, including the pickup pose at index 0.
+
+    ``approach`` and ``retreat`` are stops to make between rest and the pickup, and
+    between the last pose and rest. They are empty when the direct move is safe.
+    """
 
     poses: tuple[JointPose, ...]
+    approach: tuple[JointPose, ...] = ()
+    retreat: tuple[JointPose, ...] = ()
 
     @property
     def pickup(self) -> JointPose:
@@ -75,18 +88,83 @@ def distance_to_segment(point: Point, a: Point, b: Point) -> float:
     return math.hypot(point.x_mm - a.x_mm - t * dx, point.y_mm - a.y_mm - t * dy)
 
 
+def _angles(pose: JointPose) -> np.ndarray:
+    return np.array([pose.shoulder_deg, pose.elbow_deg, pose.wrist_deg])
+
+
 class ArmPathPlanner:
     """Plans posture-continuous joint waypoints along a fixed-height XY route."""
 
     def __init__(self, config: ArmConfig) -> None:
         self.config = config
         self.kinematics = ScaraKinematics(config)
+        self.clearance = ArmClearance(config)
+        self.home = JointPose(
+            config.home_shoulder_deg, config.home_elbow_deg, config.home_wrist_deg
+        )
+        self._vias = self._via_poses()
         self._phi = np.radians(np.arange(-180.0, 180.0, PHI_STEP_DEG))
 
     def plan(self, points: list[Point]) -> ArmPath:
         samples = self._sample(points)
-        poses = self._continuous_poses(samples)
-        return ArmPath(tuple(self._thin(samples, poses)))
+        poses = tuple(self._thin(samples, self._continuous_poses(samples)))
+        return ArmPath(
+            poses,
+            approach=self.transit(self.home, poses[0]),
+            retreat=self.transit(poses[-1], self.home),
+        )
+
+    def pose_with_room(self, point: Point, slack_deg: float) -> JointPose | None:
+        """A pose for ``point`` whose joints can all turn ``slack_deg`` either way together."""
+        joints, allowed = self._postures(point)
+        cfg = self.config
+        limits = np.array(
+            [cfg.shoulder_limits_deg, cfg.elbow_limits_deg, cfg.wrist_limits_deg], dtype=float
+        )
+        headroom = np.minimum(joints - limits[:, 0], limits[:, 1] - joints).min(axis=1)
+        allowed = allowed & (headroom >= slack_deg)
+        for turn in (-slack_deg, slack_deg):
+            allowed &= self.clearance.margin(joints + turn) >= 0.0
+        if not allowed.any():
+            return None
+        best = joints[int(np.where(allowed, headroom, -np.inf).argmax())]
+        return JointPose(*(float(value) for value in best))
+
+    def is_clear(self, a: JointPose, b: JointPose) -> bool:
+        """True if the arm can move straight from ``a`` to ``b`` without touching anything."""
+        return bool(self._legs_clear(_angles(a)[None, :], _angles(b)[None, :])[0])
+
+    def transit(self, a: JointPose, b: JointPose) -> tuple[JointPose, ...]:
+        """Stops between two poses so that an empty arm touches neither itself nor the other."""
+        if self.is_clear(a, b):
+            return ()
+        start, end = _angles(a), _angles(b)
+        vias = self._vias
+        length = np.abs(vias - start).max(axis=1) + np.abs(vias - end).max(axis=1)
+        for batch in np.array_split(np.argsort(length, kind="stable"), max(1, len(vias) // 64)):
+            stops = vias[batch]
+            clear = self._legs_clear(np.broadcast_to(start, stops.shape), stops)
+            clear &= self._legs_clear(stops, np.broadcast_to(end, stops.shape))
+            if clear.any():
+                return (JointPose(*(float(v) for v in stops[int(clear.argmax())])),)
+        raise ArmPathError("arm has no safe way between rest and the piece")
+
+    def _via_poses(self) -> np.ndarray:
+        cfg = self.config
+        margin = cfg.joint_limit_margin_deg
+        limits = (cfg.shoulder_limits_deg, cfg.elbow_limits_deg, cfg.wrist_limits_deg)
+        axes = [np.arange(low + margin, high - margin + 1e-6, _VIA_STEP_DEG) for low, high in limits]
+        poses = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
+        return poses[self.clearance.margin(poses) >= 0.0]
+
+    def _legs_clear(self, starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
+        """Per row: does the straight joint move keep the safety margin all the way?"""
+        largest = float(np.abs(ends - starts).max())
+        count = max(1, math.ceil(largest / _CLEARANCE_STEP_DEG))
+        fractions = np.linspace(0.0, 1.0, count + 1)[:, None, None]
+        path = starts + (ends - starts) * fractions
+        margins = self.clearance.margin(path.reshape(-1, 3)).reshape(count + 1, -1)
+        return margins.min(axis=0) >= 0.0
 
     @staticmethod
     def _sample(points: list[Point]) -> list[Point]:
@@ -131,6 +209,8 @@ class ArmPathPlanner:
         for joint in (1, 2):
             fold = np.abs((joints[:, joint] + 90.0) % 180.0 - 90.0)
             allowed &= fold >= cfg.singularity_margin_deg
+        if allowed.any():
+            allowed[allowed] = self.clearance.margin(joints[allowed]) >= 0.0
         return joints, allowed
 
     def _continuous_poses(self, samples: list[Point]) -> list[JointPose]:
@@ -188,6 +268,8 @@ class ArmPathPlanner:
         self, samples: list[Point], poses: list[JointPose], start: int, end: int
     ) -> bool:
         a, b = poses[start], poses[end]
+        if end > start + 1 and not self.is_clear(a, b):
+            return False
         count = max(2, math.ceil(largest_joint_change(a, b) / _CHECK_STEP_DEG))
         progress = start
         for index in range(1, count):

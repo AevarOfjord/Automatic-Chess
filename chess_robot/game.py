@@ -15,7 +15,7 @@ from .config import ArmId, RobotConfig
 from .hardware import DualArmHardware, MotionFault
 from .inventory import PhysicalInventory, dead_label
 from .logging_config import get_logger
-from .planning import ChessMovePlanner, MovePlan, ResetPlanner
+from .planning import ChessMovePlanner, MovePlan, ResetPlanner, with_capable_arms
 from .players import DEFAULT_PROFILES, EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .trajectory import PuckTrajectoryPlanner, TrajectoryPlanningError
 from .vision import BoardVision
@@ -121,7 +121,7 @@ class GameManager:
         """Return True if every transfer has a clear route the arm can actually follow."""
 
         try:
-            self.path_planner.plan_transfers(self.inventory, plan.transfers)
+            with_capable_arms(plan, self.inventory, self.path_planner)
         except TrajectoryPlanningError as exc:
             log.debug("plan not executable: %s", exc)
             return False
@@ -223,7 +223,14 @@ class GameManager:
     def execute_move(self, move: chess.Move) -> None:
         if self.faulted:
             raise RuntimeError(f"system is faulted: {self.last_fault}")
-        self.execute_plan(self.move_planner.plan(self.board, self.inventory, move))
+        plan = self.move_planner.plan(self.board, self.inventory, move)
+        self.execute_plan(self._assign_arms(plan))
+
+    def _assign_arms(self, plan: MovePlan) -> MovePlan:
+        try:
+            return with_capable_arms(plan, self.inventory, self.path_planner)
+        except TrajectoryPlanningError:
+            return plan  # The arm reports why it cannot, or --force-path allows it.
 
     def play_opening(self) -> tuple[str, ...]:
         line = self.random.choice(OPENING_LINES)
@@ -236,7 +243,7 @@ class GameManager:
             if not self.plan_is_pathable(plan):
                 log.info("opening move %s has no planar path; ending book line", uci)
                 break
-            self.execute_plan(plan)
+            self.execute_plan(self._assign_arms(plan))
             played.append(uci)
         return tuple(played)
 

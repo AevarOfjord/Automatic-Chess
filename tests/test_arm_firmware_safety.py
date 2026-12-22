@@ -15,7 +15,7 @@ COMPILER = shutil.which("g++") or shutil.which("clang++")
 
 ESTOP, RAIL, MAGNET = 32, 27, 23
 SERVO_PINS = (13, 25, 26)
-REST_US = {13: 1000, 25: 500, 26: 1500}  # jointCal pulse widths for -45 / 0 / 90 deg
+REST_US = {13: 1000, 25: 2500, 26: 1500}  # jointCal pulse widths for -45 / 0 / 90 deg
 BOOT = [f"pin {ESTOP} 0", "boot", "run 100"]  # 0 = loop closed = healthy
 
 

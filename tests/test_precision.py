@@ -75,14 +75,15 @@ class AnalysisTests(unittest.TestCase):
         """Run the firmware's angle->pulse formula on a servo with a known error."""
         sketch = FIRMWARE_SKETCH.read_text(encoding="utf-8")
         table = corrected_joint_cal(sketch, MISCALIBRATED)
-        rows = re.findall(r"\{(-?\d+), ([\d.]+)f, ([\d.]+)f, \+1, 500, 2500\}", table)
+        rows = re.findall(r"\{(-?\d+), ([\d.]+)f, ([\d.]+)f, ([+-]1), 500, 2500\}", table)
         self.assertEqual(len(rows), 3)
-        for (mid_us, mid_deg, slope), offset, scale in zip(
+        for (mid_us, mid_deg, slope, direction), offset, scale in zip(
             rows, MISCALIBRATED.offset_deg, MISCALIBRATED.scale, strict=True
         ):
             for wanted in (float(mid_deg) - 60.0, float(mid_deg), float(mid_deg) + 60.0):
-                pulse = int(mid_us) + (wanted - float(mid_deg)) * float(slope)
-                as_commanded_before = (pulse - 1500) / 11.111
+                turn = (wanted - float(mid_deg)) * int(direction)
+                pulse = int(mid_us) + turn * float(slope)
+                as_commanded_before = int(direction) * (pulse - 1500) / 11.111
                 actual = float(mid_deg) + as_commanded_before * (1 + scale) + offset
                 self.assertAlmostEqual(actual, wanted, delta=0.1)
 

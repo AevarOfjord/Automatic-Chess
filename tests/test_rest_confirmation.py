@@ -54,11 +54,15 @@ class RestConfirmationTests(unittest.TestCase):
             confirm_at_rest=None if answer is None else confirm,
         )
 
+    @staticmethod
+    def homes(arm: UnpoweredArm) -> list[dict]:
+        return [c.payload for c in arm.commands if c.action is Action.HOME]
+
     def test_home_asks_the_operator_then_confirms_to_the_arm(self) -> None:
         arm = UnpoweredArm()
         self.hardware(arm, answer=True).home(ArmId.WHITE)
         self.assertEqual(self.asked, [ArmId.WHITE])
-        self.assertEqual([c.payload for c in arm.commands], [{}, {"at_rest": True}])
+        self.assertEqual(self.homes(arm), [{}, {"at_rest": True}])
 
     def test_home_does_not_ask_when_the_arm_knows_its_position(self) -> None:
         arm = UnpoweredArm()
@@ -71,7 +75,7 @@ class RestConfirmationTests(unittest.TestCase):
             arm = UnpoweredArm()
             with self.assertRaisesRegex(MotionFault, "rest"):
                 self.hardware(arm, answer=answer).home(ArmId.WHITE)
-            self.assertEqual([c.payload for c in arm.commands], [{}])
+            self.assertEqual(self.homes(arm), [{}])
 
     def test_a_confirmed_home_is_never_resent(self) -> None:
         # The arm may have been moved again by the time a timeout is noticed.

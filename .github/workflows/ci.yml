@@ -30,7 +30,7 @@ jobs:
           pip install ruff
 
       - name: Ruff
-        run: ruff check chess_robot tests
+        run: ruff check chess_robot tests cad
 
       - name: Unit tests (also runs the arm firmware on the host with g++)
         run: python -m unittest discover -v

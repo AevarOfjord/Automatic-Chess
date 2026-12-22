@@ -1,5 +1,7 @@
 # Hardware bring-up checklist
 
+Nothing built yet? Start with the [parts list](parts_list.md) and the [assembly guide](assembly.md).
+
 PC software is ready for mock and visual validation. Flash firmware only after planner tests are boringly reliable.
 
 ## Repository layout
@@ -40,7 +42,7 @@ PC  --USB serial JSON-->  ESP32 Gateway  --ESP-NOW-->  WHITE arm ESP32
 
 `home` and `run` ask for this whenever an arm has lost servo power: after power-up, `STOP`, a fault, or the emergency stop. Type `yes` only once the arm is in place and your hands are clear. The firmware cannot check your answer: the arm will jump to the rest pose from wherever it really is. While an arm stays powered, homing it again moves slowly and does not ask.
 
-The first time you power a servo, leave its link off. Its rest angle is not known to be right until the horn is fitted (see [wiring](wiring.md#8-bring-up-order-electrical)).
+The first time you power a servo, keep it out of the arm. It is built in at its rest angle afterwards (see [assembly](assembly.md#6-fit-the-servos-at-the-right-angle)).
 
 The emergency stop is a normally closed button that cuts servo power itself and also tells both ESP32s. A broken wire counts as a press. See [wiring](wiring.md#emergency-stop).
 

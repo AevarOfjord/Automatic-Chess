@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 
 import chess
 
@@ -28,6 +29,28 @@ class MovePlan:
 
 def color_arm(color: chess.Color) -> ArmId:
     return ArmId.WHITE if color is chess.WHITE else ArmId.BLACK
+
+
+def with_capable_arms(plan: MovePlan, inventory: PhysicalInventory, path_planner) -> MovePlan:
+    """The plan with every transfer given to an arm that can really do it.
+
+    Each side moves with its own arm. An arm cannot pass close to the parked one,
+    though, so a slide along the far edge may be left to the other arm. Raises
+    ``TrajectoryPlanningError`` if neither can do it.
+    """
+    state = inventory.clone()
+    transfers: list[PhysicalTransfer] = []
+    for transfer in plan.transfers:
+        token, source, destination = transfer.token_id, transfer.source, transfer.destination
+        arm = transfer.arm
+        try:
+            path_planner.plan_transfer_with_detours(state, token, source, destination, arm)
+        except TrajectoryPlanningError:
+            arm = arm.opposite
+            path_planner.plan_transfer_with_detours(state, token, source, destination, arm)
+        transfers.append(replace(transfer, arm=arm))
+        state.move(token, destination)
+    return replace(plan, transfers=transfers)
 
 
 class ChessMovePlanner:
@@ -158,6 +181,7 @@ class ResetPlanner:
         transfers: list[PhysicalTransfer] = []
         originals = [token for token in state.tokens.values() if token.original_square]
         symbolic = self.plan(state).transfers
+        staged: set[tuple[str, str]] = set()
 
         for _ in range(600):
             misplaced = self._misplaced(state, originals)
@@ -167,16 +191,18 @@ class ResetPlanner:
             transfer = self._first_pathable_transfer(state, symbolic, path_planner)
             recovered = False
             if transfer is None:
-                transfer = self._path_recovery_transfer(state, misplaced, path_planner)
+                transfer = self._path_recovery_transfer(state, misplaced, path_planner, staged)
                 recovered = transfer is not None
             else:
-                symbolic.remove(transfer)
+                done = (transfer.token_id, transfer.source)
+                symbolic = [t for t in symbolic if (t.token_id, t.source) != done]
             if transfer is None:
                 raise RuntimeError("reset has no safe temporary transfer; clear the board manually")
 
             state.move(transfer.token_id, transfer.destination)
             transfers.append(transfer)
             if recovered:
+                staged.add((transfer.token_id, transfer.destination))
                 # A recovery move changes the symbolic dependency graph; build
                 # a fresh reset order from the newly opened position.
                 symbolic = self.plan(state).transfers
@@ -195,35 +221,54 @@ class ResetPlanner:
                 continue
             if transfer.destination in state.occupied:
                 continue
+            possible = ResetPlanner._with_capable_arm(state, transfer, path_planner)
+            if possible is not None:
+                return possible
+        return None
+
+    @staticmethod
+    def _with_capable_arm(state: PhysicalInventory, transfer: PhysicalTransfer, path_planner):
+        """The transfer with an arm that can do it: the usual one, or else the other.
+
+        An arm cannot pass close to the parked one, so some slides along the far
+        edge are only possible for the arm that lives there.
+        """
+        for arm in (transfer.arm, transfer.arm.opposite):
             try:
                 path_planner.plan_transfer(
-                    state,
-                    transfer.token_id,
-                    transfer.source,
-                    transfer.destination,
-                    transfer.arm,
+                    state, transfer.token_id, transfer.source, transfer.destination, arm
                 )
             except TrajectoryPlanningError:
                 continue
-            return transfer
+            return replace(transfer, arm=arm)
         return None
 
-    def _path_recovery_transfer(self, state: PhysicalInventory, misplaced: list, path_planner):
-        """Find one safe staging move that opens space for a later restore."""
+    def _path_recovery_transfer(
+        self,
+        state: PhysicalInventory,
+        misplaced: list,
+        path_planner,
+        staged: set[tuple[str, str]],
+    ):
+        """Find one safe staging move that opens space for a later restore.
+
+        Planning a carry takes time and a crowded board has over a thousand
+        candidates, so they are tried in order of preference until one works.
+        """
+        layout = path_planner.layout
         candidates: list[tuple[tuple[float, float, float], PhysicalTransfer]] = []
         homes = {token.token_id: board_location(token.original_square or "") for token in misplaced}
         for token in misplaced:
             source = state.location_of(token.token_id)
             arm = self._arm_for_source(source, token.color)
             for destination in self._empty_staging_locations(state):
-                if destination == source:
+                # Never stage a piece in the same place twice, or it could go back
+                # and forth between two slots forever.
+                if destination == source or (token.token_id, destination) in staged:
                     continue
-                try:
-                    path = path_planner.plan_transfer(
-                        state, token.token_id, source, destination, arm
-                    )
-                except TrajectoryPlanningError:
-                    continue
+                # Towards home, so that the piece can slide in from another side next.
+                a, b = layout.location(homes[token.token_id]), layout.location(destination)
+                distance_mm = math.hypot(b.x_mm - a.x_mm, b.y_mm - a.y_mm)
                 # Prefer completing a token's reset, then moving a board puck
                 # into storage, before considering another board staging cell.
                 home_score = 0.0 if destination == homes[token.token_id] else 1.0
@@ -231,14 +276,16 @@ class ResetPlanner:
                 storage_score = 0.0 if not destination.startswith("board:") else 1.0
                 candidates.append(
                     (
-                        (home_score, source_score + storage_score, path.travel_mm),
+                        (home_score, source_score + storage_score, distance_mm),
                         PhysicalTransfer(arm, token.token_id, source, destination, "reset path recovery"),
                     )
                 )
-        if not candidates:
-            return None
         candidates.sort(key=lambda item: item[0])
-        return candidates[0][1]
+        for _, transfer in candidates:
+            possible = self._with_capable_arm(state, transfer, path_planner)
+            if possible is not None:
+                return possible
+        return None
 
     @staticmethod
     def _empty_staging_locations(state: PhysicalInventory) -> list[str]:
