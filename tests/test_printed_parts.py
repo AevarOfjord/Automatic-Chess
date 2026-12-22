@@ -51,22 +51,24 @@ class PrintedPartsTests(unittest.TestCase):
     def test_axis_distances_match_the_kinematics(self) -> None:
         for arm in (RobotConfig().white_arm, RobotConfig().black_arm):
             link_1, link_2, link_3 = points("link_1"), points("link_2"), points("link_3")
-            for x in (0.0, arm.link_1_mm):
-                self.assert_circle(link_1, x, d.BEARING_BORE / 2)
+            self.assert_circle(link_1, 0.0, d.LARGE.bore / 2)
+            self.assert_circle(link_1, arm.link_1_mm, d.SMALL.bore / 2)
             for x in (0.0, arm.link_2_mm):
-                self.assert_circle(link_2, x, d.BEARING_BOSS / 2)
-            self.assert_circle(link_3, 0.0, d.BEARING_BORE / 2)
+                self.assert_circle(link_2, x, d.SMALL.boss / 2)
+            self.assert_circle(link_3, 0.0, d.SMALL.bore / 2)
             self.assert_circle(link_3, arm.link_3_mm, d.M3 / 2)  # the magnet's screw
 
     def test_links_stay_inside_the_outlines_used_for_clearance(self) -> None:
         joint, half = clearance.JOINT_RADIUS_MM, clearance.LINK_HALF_WIDTH_MM
+        shoulder, upper = clearance.SHOULDER_RADIUS_MM, clearance.UPPER_ARM_HALF_WIDTH_MM
         lower = clearance.LOWER_LINK_HALF_WIDTH_MM
         for name, length, ends, width in (
-            ("link_1", d.L1, (joint, joint), half),
+            ("link_1", d.L1, (shoulder, joint), upper),
             ("link_2", d.L2, (lower, lower), lower),
             ("link_3", d.L3, (joint, clearance.TIP_RADIUS_MM), half),
             ("tool_head", 0.0, (clearance.TOOL_RADIUS_MM,) * 2, 0.0),
             ("bearing_ring", 0.0, (joint, joint), 0.0),
+            ("shoulder_ring", 0.0, (shoulder, shoulder), 0.0),
         ):
             with self.subTest(part=name):
                 self.assertLess(outside(points(name)[:, :2], length, ends, width), TOLERANCE)

@@ -11,6 +11,7 @@ caliper, change the number, and run ``python cad/build_parts.py`` again.
 from __future__ import annotations
 
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -25,7 +26,9 @@ L1, L2, L3 = ARM.link_1_mm, ARM.link_2_mm, ARM.link_3_mm
 
 # Outlines shared with the motion planner.
 JOINT_R = clearance.JOINT_RADIUS_MM
+SHOULDER_R = clearance.SHOULDER_RADIUS_MM
 LINK_HALF = clearance.LINK_HALF_WIDTH_MM
+UPPER_ARM_HALF = clearance.UPPER_ARM_HALF_WIDTH_MM
 TIP_R = clearance.TIP_RADIUS_MM
 LOWER_HALF = clearance.LOWER_LINK_HALF_WIDTH_MM
 TOOL_R = clearance.TOOL_RADIUS_MM
@@ -46,11 +49,44 @@ HORN_D, HORN_H = 20.0, 4.5  # MEASURE: outer diameter, total height with its hub
 HORN_CIRCLE = 14.0  # MEASURE
 HORN_SCREW_HEAD = 1.7  # M3 button head; a taller socket head would touch the servo
 
-# --- Bearings: 6805-2RS, 25 x 37 x 7 mm, two per joint. ----------------------------
-BEARING_ID, BEARING_OD, BEARING_W = 25.0, 37.0, 7.0
-BEARING_BORE = BEARING_OD + 0.15  # printed hole; adjust after the fit gauge
-BEARING_BOSS = BEARING_ID - 0.05  # printed boss; adjust after the fit gauge
+# --- Bearings: two per joint. -------------------------------------------------------
+BEARING_W = 7.0
 BEARING_SPREAD = 8.0  # spacer between the two; more spread means less wobble
+BEARING_FIT = 0.15  # printed hole is this much wider; adjust after the fit gauge
+BOSS_FIT = 0.05  # printed boss is this much thinner; adjust after the fit gauge
+
+
+@dataclass(frozen=True)
+class Joint:
+    """Bearing size of a joint, and the printed shapes that follow from it."""
+
+    inner: float  # bearing bore
+    outer: float  # bearing outside
+    collar: float  # shoulder and cap that press on the inner rings only
+    lip: float  # hole above the bearings: holds the outer ring, clears the collar
+    housing: float  # radius of the bearing housing
+    screws: float  # circle of the screws that hold the bearing ring
+
+    @property
+    def bore(self) -> float:
+        return self.outer + BEARING_FIT
+
+    @property
+    def boss(self) -> float:
+        return self.inner - BOSS_FIT
+
+
+SMALL = Joint(25.0, 37.0, 30.0, 33.0, JOINT_R, 42.6)  # 6805-2RS: elbow and wrist
+# 6808-2RS. The shoulder carries the whole arm, and droop there is felt 540 mm out.
+LARGE = Joint(40.0, 52.0, 44.0, 45.2, SHOULDER_R, 57.0)
+
+# --- Aluminium rod, 1/4 inch, glued into links 1 and 2: plastic alone sags. ---------
+ROD_D = 6.35
+ROD_HOLE = ROD_D + 0.25  # adjust after the fit gauge
+ROD_1_FROM, ROD_1_L = 25.0, 158.0  # link 1: from the shoulder axis, between the bearings
+ROD_1_Y, ROD_1_Z = 14.6, (33.0, 57.5)
+ROD_2_FROM, ROD_2_L = -8.0, 176.0  # link 2: from the elbow axis, beside both hubs
+ROD_2_Y, ROD_2_Z = 10.4, (12.4, 19.6)
 
 # --- Magnet: 20 mm holding electromagnet, 15 mm high, M3 in the back. --------------
 MAGNET_D, MAGNET_H = 20.0, 15.0
@@ -77,8 +113,6 @@ Z_BEARING_1 = Z_UPPER
 Z_BEARING_2 = Z_BEARING_1 + BEARING_W + BEARING_SPREAD
 Z_BEARING_TOP = Z_BEARING_2 + BEARING_W
 CAP_T = 4.0
-CAP_D = 30.0
-LIP_BORE = 33.0
 Z_HORN_BOTTOM = Z_BEARING_TOP + CAP_T
 Z_SERVO = Z_HORN_BOTTOM + HORN_H + 0.5 + SERVO_FLANGE_TO_BOSS
 SPLINE_GRIP = Z_HORN_BOTTOM + HORN_H - (Z_SERVO - SERVO_FLANGE_TO_TIP)
@@ -92,6 +126,7 @@ BASE_Y = abs(ARM.base_y_mm)
 BASE_TO_SURFACE = BASE_Y - SURFACE_H / 2
 BASE_PLATE_W, BASE_PLATE_OUT = 104.0, 30.0
 BASE_PLATE_T = SURFACE_T + 2.0
+BASE_BOLT_CIRCLE = 27.0  # four M5 through the post: they clamp it and take the bending
 BASEBOARD_W, BASEBOARD_H, BASEBOARD_T = 900.0, 650.0, 18.0
 POST_X = 430.0  # camera posts, on the centre line, outside both arms' reach
 CAMERA_H = 750.0

@@ -11,17 +11,22 @@ two things that are still open: whether MG995 servos are precise enough, and whe
 | Part | First arm | Whole robot | What to look for |
 |------|-----------|-------------|------------------|
 | MG995 or MG996R servo, **180° version** | 3 | 6 | Metal gears, 25-tooth shaft. Some sellers' versions turn only 120°, which is too little. **Provisional until the precision test.** |
-| Aluminium servo horn, round, 25T | 3 | 6 | 20 mm disc, four M3 holes on a 14 mm circle, about 4.5 mm high in total |
-| Bearing 6805-2RS (25 × 37 × 7 mm) | 6 | 12 | |
+| Aluminium servo horn, round, 25T | 3 | 6 | 20 mm disc, four **threaded** M3 holes on a 14 mm circle, about 4.5 mm high in total |
+| Bearing 6805-2RS (25 × 37 × 7 mm) | 4 | 8 | Elbow and wrist |
+| Bearing 6808-2RS (40 × 52 × 7 mm) | 2 | 4 | Shoulder, which carries the whole arm |
+| **Aluminium rod, 1/4 inch (6.35 mm), solid** | 1.4 m | 2.8 m | Cut 4 × 158 mm and 4 × 176 mm per arm. Two 36-inch rods are enough for one arm. |
+| Two-part epoxy, slow (30 minutes or more) | 1 | 1 | Glues the rods into the links |
 | Holding electromagnet, 12 V, 20 mm diameter, 15 mm high | 1 | 2 | About 25 N, **M3** thread in the back. Similar ones with an M4 thread or a 24 V coil do not fit this design. |
 | TCRT5000 infrared sensor, bare | 1 | 2 | 10.2 × 5.8 × 7 mm, not the version on a circuit board |
-| M3 heat-set insert, 4 mm hole, 6 mm long or shorter | 34 | 60 | 26 per arm and 8 for the fit gauge |
-| M3 × 12 **button head** | 12 | 24 | Horn and cap to hub. Taller socket heads touch the servo. |
+| M3 heat-set insert, 4 mm hole, 6 mm long or shorter | 26 | 44 | 18 per arm and 8 for the fit gauge |
+| M3 × 12 **button head** | 4 | 8 | Shoulder horn to base. Taller socket heads touch the servo. |
+| M3 × 50 **countersunk** | 8 | 16 | From below through link 2 into the elbow and wrist horns |
 | M3 × 10 button head | 2 | 4 | Tool head |
 | M3 × 10, any head, with washer | 12 | 24 | Servos |
 | M3 × 30, any head | 1 | 2 | Magnet, from above |
 | M2.5 × 10 self-tapping, pan head | 12 | 24 | Bearing rings |
-| M5 × 35 bolt, 2 washers and nut each | 4 | 8 | Base to baseboard |
+| M5 × 80 socket head, washer and nut each | 4 | 8 | Down through the post of the base and the baseboard |
+| M5 × 35 bolt, 2 washers and nut each | 4 | 8 | Corners of the base to baseboard |
 | 2.5 mm cable ties, polyimide (Kapton) tape | some | some | |
 
 ## Printed parts
@@ -32,13 +37,14 @@ Files are in [`cad/stl/`](../cad/stl). Print settings are in [assembly](assembly
 |------|-----------|-------------|
 | `fit_gauge` (**print this first**) | 1 | 1 |
 | `base`, `link_1`, `link_2`, `link_3`, `tool_head` | 1 each | 2 each |
-| `bearing_ring`, `outer_spacer`, `inner_spacer`, `hub_cap` | 3 each | 6 each |
+| `bearing_ring`, `outer_spacer`, `inner_spacer`, `hub_cap` | 2 each | 4 each |
+| `shoulder_ring`, `shoulder_outer_spacer`, `shoulder_inner_spacer`, `shoulder_cap` | 1 each | 2 each |
 | `magnet_shim` (0.5 mm) | 4 | 8 |
 | `puck` | 2 | 32 |
 | `camera_mount` | 0 | 1 |
 
-About 2 kg of PETG or PLA covers everything with spare. The longest part, link 1, is 248 mm: it fits a
-256 mm bed, or a 220 mm bed diagonally.
+About 2.5 kg of PETG covers everything with spare. The longest part, link 1, is 255 × 62 mm: place it
+diagonally on a 256 mm bed. A 220 mm bed is too small for it.
 
 ## Board and pieces
 
@@ -85,8 +91,8 @@ About 2 kg of PETG or PLA covers everything with spare. The longest part, link 1
 
 ## Tools
 
-3D printer, soldering iron (also for the heat-set inserts), caliper, multimeter, drill with 5.5 mm bit,
-hex keys, wire stripper, and a Windows, macOS or Linux PC.
+3D printer, soldering iron (also for the heat-set inserts), caliper, multimeter, drill with 5.5 mm and 3.2 mm bits,
+hacksaw and file, hex keys, wire stripper, and a Windows, macOS or Linux PC.
 
 ## Where the sizes come from
 
