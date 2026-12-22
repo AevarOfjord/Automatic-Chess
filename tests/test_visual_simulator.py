@@ -66,10 +66,11 @@ class VisualSimulatorTests(unittest.TestCase):
         simulator = VisualChessRobotSimulator(options=VisualOptions(seed=5, auto_start=False))
         simulator.request_single_step()
 
-        for _ in range(20):
+        # Planning runs in a background thread.
+        deadline = time.monotonic() + 10.0
+        while not simulator.plan_queue and time.monotonic() < deadline:
             simulator.tick(0.05)
-            if simulator.plan_queue:
-                break
+            time.sleep(0.01)
 
         labels = [step.label for step in simulator.plan_queue]
         z_values = {(step.start_z, step.end_z) for step in simulator.plan_queue}

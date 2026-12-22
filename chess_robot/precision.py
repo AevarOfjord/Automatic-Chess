@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .arm_path import ArmPathPlanner
 from .config import ArmConfig, ArmId, RobotConfig
 from .geometry import BoardLayout, JointPose, ScaraKinematics
 from .trajectory import PuckModel
@@ -98,14 +99,20 @@ def plan_visits(
     """Build the visit list; each target always uses the same joint pose."""
     cfg = config.arm(arm)
     layout = BoardLayout(config)
-    solver = ScaraKinematics(cfg)
+    planner = ArmPathPlanner(cfg)
     limits = (cfg.shoulder_limits_deg, cfg.elbow_limits_deg, cfg.wrist_limits_deg)
     poses: dict[str, JointPose] = {}
+    run_ups: dict[str, float] = {}
     for target in targets:
-        result = solver.inverse(layout.square(target))
-        if not result.reachable or result.pose is None:
-            raise ValueError(f"{arm.value} cannot reach {target}: {result.reason}")
-        poses[target] = result.pose
+        # Close to the parked arm there may only be room for a shorter run-up.
+        for run_up in (APPROACH_DEG, APPROACH_DEG * 0.75, APPROACH_DEG * 0.5):
+            pose = planner.pose_with_room(layout.square(target), run_up)
+            if pose is not None:
+                break
+        if pose is None:
+            raise ValueError(f"{arm.value} cannot reach {target} from both directions")
+        poses[target] = pose
+        run_ups[target] = run_up
 
     visits: list[Visit] = []
     for round_index in range(rounds):
@@ -114,7 +121,7 @@ def plan_visits(
         for target in targets:
             pose = poses[target]
             start = [
-                min(high, max(low, angle + sign * APPROACH_DEG))
+                min(high, max(low, angle + sign * run_ups[target]))
                 for angle, (low, high) in zip(_angles(pose), limits, strict=True)
             ]
             visits.append(Visit(target, approach, JointPose(*start), pose))

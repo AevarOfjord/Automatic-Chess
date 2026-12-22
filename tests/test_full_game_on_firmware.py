@@ -88,6 +88,8 @@ class FullGameOnFirmwareTests(unittest.TestCase):
     def assert_table(self, inventory: PhysicalInventory) -> None:
         self.assertLess(self.table.worst_error_mm(inventory), 2.0)
         self.assertGreater(self.table.closest_mm, PUCK_MM)
+        for arm in self.arms.values():
+            self.assertGreater(arm.closest_links_mm, -0.5)
 
     def test_game_with_every_special_move_then_reset(self) -> None:
         manager = self.manager(GAME)

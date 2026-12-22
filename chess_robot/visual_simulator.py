@@ -13,7 +13,13 @@ from .arm_path import ArmPath, interpolate_joints, largest_joint_change
 from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
 from .inventory import PhysicalInventory
-from .planning import ChessMovePlanner, MovePlan, PhysicalTransfer, ResetPlanner
+from .planning import (
+    ChessMovePlanner,
+    MovePlan,
+    PhysicalTransfer,
+    ResetPlanner,
+    with_capable_arms,
+)
 from .players import EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .trajectory import PlannedPath, PuckTrajectoryPlanner, TrajectoryPlanningError
 from .visual_models import (
@@ -379,6 +385,7 @@ class VisualChessRobotSimulator:
         for move in candidate_moves:
             plan = self.move_planner.plan(board, inventory, move)
             try:
+                plan = with_capable_arms(plan, inventory, self.puck_planner)
                 paths = self._path_plan_transfers(plan, inventory)
             except TrajectoryPlanningError:
                 skipped += 1
@@ -513,10 +520,13 @@ class VisualChessRobotSimulator:
         def magnet_off() -> None:
             arm.magnet_on = False
 
+        approach = (home, *arm_path.approach, arm_path.pickup)
+        retreat = (arm_path.poses[-1], *arm_path.retreat, home)
         steps = [
-            self._joint_motion(
-                transfer.arm, f"{transfer.reason}: approach source", home, arm_path.pickup
-            ),
+            self._joint_motion(transfer.arm, f"{transfer.reason}: approach source", a, b)
+            for a, b in zip(approach, approach[1:])
+        ]
+        steps.append(
             AnimationStep(
                 transfer.arm,
                 "magnet on / pickup",
@@ -527,8 +537,8 @@ class VisualChessRobotSimulator:
                 self.config.magnet_pickup_settle_s,
                 on_begin=magnet_on,
                 on_end=pick,
-            ),
-        ]
+            )
+        )
         for index, (a, b) in enumerate(zip(arm_path.poses, arm_path.carry), start=1):
             steps.append(self._joint_motion(transfer.arm, f"planar carry {index}", a, b))
         steps.append(
@@ -544,7 +554,10 @@ class VisualChessRobotSimulator:
                 on_end=drop,
             )
         )
-        steps.append(self._joint_motion(transfer.arm, "outside rest", arm_path.poses[-1], home))
+        steps += [
+            self._joint_motion(transfer.arm, "outside rest", a, b)
+            for a, b in zip(retreat, retreat[1:])
+        ]
         return steps
 
     def _home_pose(self, arm_id: ArmId) -> JointPose:

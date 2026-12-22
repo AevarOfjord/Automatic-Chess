@@ -16,6 +16,7 @@ from pathlib import Path
 
 import chess
 
+from chess_robot.clearance import ArmClearance
 from chess_robot.config import ArmId, RobotConfig
 from chess_robot.geometry import BoardLayout, JointPose, Point, ScaraKinematics
 from chess_robot.inventory import PhysicalInventory
@@ -93,6 +94,8 @@ class SimulatedArm:
         self.joints = [-45.0, 0.0, 90.0]
         self.magnet = False
         self.held: str | None = None
+        self.path: list[tuple[float, ...]] = []  # joint angles at every moment of motion
+        self.clearance = ArmClearance(config.arm(arm))
         self.replies: list[ArmResponse] = []
         self.misses = 0
         self.let_go_when_moving = False
@@ -133,7 +136,13 @@ class SimulatedArm:
             distance, token = self.table.nearest(self.tool)
             self.held = token if distance <= GRAB_MM else None
 
+    @property
+    def closest_links_mm(self) -> float:
+        """Least room beyond the safety margin so far, to itself and the parked arm."""
+        return float(self.clearance.margin(self.path).min())
+
     def _follow(self) -> None:
+        self.path.append(tuple(self.joints))
         if self.held and self.let_go_when_moving:
             self.held, self.let_go_when_moving = None, False
         if self.held:

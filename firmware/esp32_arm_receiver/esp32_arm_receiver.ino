@@ -67,9 +67,12 @@ struct JointCal {
   int maxUs;
 };
 
+// Joint angles grow counter-clockwise seen from above. The shoulder and wrist servos
+// ride on the link they move; the elbow servo sits on link 1 and its shaft moves
+// link 2, so it turns the other way (docs/assembly.md). Check each dir with `jog`.
 static JointCal jointCal[3] = {
   {1500, 0.0f, 11.111f, +1, 500, 2500},
-  {1500, 90.0f, 11.111f, +1, 500, 2500},
+  {1500, 90.0f, 11.111f, -1, 500, 2500},
   {1500, 90.0f, 11.111f, +1, 500, 2500},
 };
 

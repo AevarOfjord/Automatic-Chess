@@ -88,6 +88,7 @@ class HardwareMockTests(unittest.TestCase):
         transport.fail_next = "estop pressed"
         config = RobotConfig(command_retries=3, journal_path=Path(tempfile.mkdtemp()) / "j.jsonl")
         hardware = DualArmHardware(config=config, transport=transport, use_mock=True)
+        hardware.last_pose[ArmId.WHITE] = hardware._home_pose(ArmId.WHITE)
         with self.assertRaises(MotionFault):
             hardware.home(ArmId.WHITE)
         # One failed attempt only (no retries for non-timeout faults).

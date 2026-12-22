@@ -141,7 +141,8 @@ class CarryClearanceTests(unittest.TestCase):
                 def refuse(_points):
                     raise ArmPathError("no smooth motion")
 
-                manager.path_planner.arm_planners[ArmId.WHITE].plan = refuse  # type: ignore[method-assign]
+                for arm in ArmId:
+                    manager.path_planner.arm_planners[arm].plan = refuse  # type: ignore[method-assign]
                 self.assertFalse(manager.plan_is_pathable(plan))
             finally:
                 manager.close()
