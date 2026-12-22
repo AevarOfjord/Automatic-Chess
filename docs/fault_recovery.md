@@ -11,6 +11,8 @@ When the PC raises a fault, motion stops. Do **not** clear the fault until the p
 | `camera mismatch` | Piece slid, wrong square, lighting, stale calibration | Align pieces to logical board; recalibrate if needed |
 | `cannot plan puck path` | Crowded geometry / clearance too tight | Free blocked corridor; inspect trajectory clearance settings |
 | `cannot reach …` | Kinematics / park / base mis-config | Run reachability; verify `config.py` against table |
+| `emergency stop` | Button pressed, button unplugged, or a broken wire | Clear the danger, release the button, then follow the checklist. If the button is out, check the GPIO 32 wire |
+| `position unknown` | The arm lost servo power, so it may have been moved | Place it at rest by hand, then home it |
 | `system is faulted` | Previous unrecovered fault | Complete the checklist below |
 
 ## Operator checklist
@@ -22,7 +24,7 @@ When the PC raises a fault, motion stops. Do **not** clear the fault until the p
    - Dead-piece slots match inventory (`W1…` / `B1…` order).
    - No pucks left on buffers or under tools.
 4. **Restore** any displaced puck to the square/slot the PC expects.
-5. **Home** both arms (manual or via software home).
+5. **Place both arms at rest by hand**, then home them. A fault cuts servo power, so the software asks you to confirm each arm.
 6. **Vision check** — overhead occupancy must match `board.piece_map()` squares.
 7. **Continue the game:**
 

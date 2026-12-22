@@ -123,10 +123,14 @@ class GameManager:
         render_callback: Callable[[chess.Board], None] | None = None,
         allow_force_path: bool = False,
         state_path: Path | None = None,
+        confirm_at_rest: Callable[[ArmId], bool] | None = None,
     ) -> None:
         self.config = config or RobotConfig()
         self.hardware = hardware or DualArmHardware(
-            self.config, use_mock=use_mock_hardware, allow_force_path=allow_force_path
+            self.config,
+            use_mock=use_mock_hardware,
+            allow_force_path=allow_force_path,
+            confirm_at_rest=confirm_at_rest,
         )
         self.vision = vision or BoardVision(use_mock=use_mock_hardware)
         self.inventory = PhysicalInventory()

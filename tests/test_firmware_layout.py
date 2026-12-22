@@ -26,4 +26,3 @@ class FirmwareLayoutTests(unittest.TestCase):
         self.assertIn("SERVO_ENABLE_PIN", source)
         self.assertIn("MOTION_WATCHDOG_MS", source)
         self.assertIn("setServoRail(false)", source)
-        self.assertIn("attachServosIfNeeded", source)
