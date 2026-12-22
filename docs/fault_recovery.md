@@ -11,7 +11,7 @@ When the PC raises a fault, motion stops. Do **not** clear the fault until the p
 | `camera mismatch` | Piece slid, wrong square, lighting, stale calibration | Align pieces to logical board; recalibrate if needed |
 | `cannot plan puck path` | Crowded geometry / clearance too tight | Free blocked corridor; inspect trajectory clearance settings |
 | `cannot reach …` | Kinematics / park / base mis-config | Run reachability; verify `config.py` against table |
-| `system is faulted` | Previous unrecovered fault | Complete checklist below before `clear_fault_after_manual_inspection` |
+| `system is faulted` | Previous unrecovered fault | Complete the checklist below |
 
 ## Operator checklist
 
@@ -24,13 +24,18 @@ When the PC raises a fault, motion stops. Do **not** clear the fault until the p
 4. **Restore** any displaced puck to the square/slot the PC expects.
 5. **Home** both arms (manual or via software home).
 6. **Vision check** — overhead occupancy must match `board.piece_map()` squares.
-7. **Clear fault** only when camera and logical board agree:
+7. **Continue the game:**
 
-   ```python
-   manager.clear_fault_after_manual_inspection()
+   ```powershell
+   python -m chess_robot run --port COMx --resume
    ```
 
-8. Resume play, or run a full **reset plan** if the position is the start position.
+   The last position the camera confirmed is saved in `runtime_data/game_state.json`.
+   When the program stops it prints that position and the rack contents, so you can
+   put the pieces back. It checks the board by camera before it moves a piece.
+
+If the fault happened while the board was being reset, set up the starting
+position by hand and start without `--resume`.
 
 ## What the software will not do automatically
 

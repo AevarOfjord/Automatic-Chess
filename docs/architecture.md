@@ -54,6 +54,7 @@ commit board + inventory
 | `hardware.py` | Lock, park policy, retries, magnet sequence |
 | `protocol.py` | Command/response JSON + journal |
 | `transport.py` | Serial / mock gateway |
+| `precision.py` | Placement test and joint calibration |
 | `vision.py` | Homography + empty-reference occupancy |
 | `visual_*` | Digital twin (same planners, animated time) |
 

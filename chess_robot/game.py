@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import json
+import os
 import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable, Collection, Protocol
 
 import chess
 import chess.engine
 
-from .config import RobotConfig
+from .config import ArmId, RobotConfig
 from .hardware import DualArmHardware, MotionFault
-from .inventory import PhysicalInventory
+from .inventory import PhysicalInventory, dead_label
 from .logging_config import get_logger
 from .planning import ChessMovePlanner, MovePlan, ResetPlanner
 from .trajectory import PuckTrajectoryPlanner, TrajectoryPlanningError
@@ -31,7 +33,9 @@ DEFAULT_BLACK_SKILL = DEFAULT_ENGINE_SKILL
 
 
 class Player(Protocol):
-    def choose_move(self, board: chess.Board) -> chess.Move:
+    def choose_move(
+        self, board: chess.Board, excluded: Collection[chess.Move] = ()
+    ) -> chess.Move:
         ...
 
     def close(self) -> None:
@@ -56,8 +60,10 @@ class RandomPlayer:
     def __init__(self, seed: int | None = None) -> None:
         self.random = random.Random(seed)
 
-    def choose_move(self, board: chess.Board) -> chess.Move:
-        return self.random.choice(list(board.legal_moves))
+    def choose_move(
+        self, board: chess.Board, excluded: Collection[chess.Move] = ()
+    ) -> chess.Move:
+        return self.random.choice([move for move in board.legal_moves if move not in excluded])
 
     def close(self) -> None:
         pass
@@ -80,8 +86,13 @@ class StockfishPlayer:
         if options:
             self.engine.configure(options)
 
-    def choose_move(self, board: chess.Board) -> chess.Move:
-        result = self.engine.play(board, chess.engine.Limit(time=self.profile.move_time_s))
+    def choose_move(
+        self, board: chess.Board, excluded: Collection[chess.Move] = ()
+    ) -> chess.Move:
+        allowed = [move for move in board.legal_moves if move not in excluded] if excluded else None
+        result = self.engine.play(
+            board, chess.engine.Limit(time=self.profile.move_time_s), root_moves=allowed
+        )
         if result.move is None:
             raise RuntimeError(f"{self.profile.name} returned no move")
         return result.move
@@ -111,6 +122,7 @@ class GameManager:
         seed: int | None = None,
         render_callback: Callable[[chess.Board], None] | None = None,
         allow_force_path: bool = False,
+        state_path: Path | None = None,
     ) -> None:
         self.config = config or RobotConfig()
         self.hardware = hardware or DualArmHardware(
@@ -125,6 +137,9 @@ class GameManager:
         self.render_callback = render_callback
         self.random = random.Random(seed)
         self.game_number = 0
+        self.state_path = state_path
+        self.resetting = False
+        self.table_confirmed = False
         self.faulted = False
         self.last_fault = ""
         self.last_blocked_skips = 0
@@ -182,15 +197,21 @@ class GameManager:
         """Prefer the engine/random move; fall back when planar path is blocked.
 
         Fixed-height magnets cannot jump like knights in chess notation.  When
-        the preferred legal move has no collision-free XY route, try other
-        legal moves (same policy as the visual twin).
+        the preferred legal move has no collision-free XY route, ask the same
+        player for its next choice, so a blocked move costs as little playing
+        strength as possible.
         """
 
-        if preferred is None:
-            preferred = self._player_for_turn().choose_move(self.board)
-        candidates = [preferred] + [move for move in self.board.legal_moves if move != preferred]
+        player = self._player_for_turn()
         skipped: list[str] = []
-        for move in candidates:
+        rejected: set[chess.Move] = set()
+        legal_count = self.board.legal_moves.count()
+        while len(rejected) < legal_count:
+            if preferred is not None and preferred not in rejected:
+                move = preferred
+            else:
+                move = player.choose_move(self.board, rejected)
+            rejected.add(move)
             try:
                 plan = self.move_planner.plan(self.board, self.inventory, move)
             except ValueError:
@@ -239,6 +260,7 @@ class GameManager:
             raise RuntimeError(message)
         self.inventory = plan.resulting_inventory
         self.board = plan.expected_board
+        self.save_state()
         if self.render_callback:
             self.render_callback(self.board.copy())
 
@@ -262,8 +284,73 @@ class GameManager:
             played.append(uci)
         return tuple(played)
 
-    def play_game(self, vary_opening: bool = True, max_plies: int | None = None) -> str:
-        if self.board != chess.Board():
+    def save_state(self) -> None:
+        """Record the last position the camera confirmed, so a restart can continue."""
+        if self.state_path is None:
+            return
+        data = {
+            "game_number": self.game_number,
+            "moves": [move.uci() for move in self.board.move_stack],
+            "locations": self.inventory.locations,
+            "promoted": {
+                token.token_id: token.logical_type
+                for token in self.inventory.tokens.values()
+                if token.logical_type is not None
+            },
+        }
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        # Replace in one step: a crash while writing must not destroy the old state.
+        temporary = self.state_path.with_name(self.state_path.name + ".tmp")
+        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(temporary, self.state_path)
+
+    def load_state(self) -> None:
+        """Restore the last confirmed position written by :meth:`save_state`."""
+        if self.state_path is None:
+            raise RuntimeError("no state file configured")
+        if not self.state_path.exists():
+            raise RuntimeError("no interrupted game is saved; start without --resume")
+        data = json.loads(self.state_path.read_text(encoding="utf-8"))
+        board = chess.Board()
+        for uci in data["moves"]:
+            board.push_uci(uci)
+        inventory = PhysicalInventory()
+        if set(data["locations"]) != set(inventory.tokens):
+            raise RuntimeError(f"{self.state_path} does not list the 32 pieces of this set")
+        inventory.locations = dict(data["locations"])
+        for token_id, logical_type in data["promoted"].items():
+            inventory.set_logical_type(token_id, logical_type)
+        inventory.assert_matches(board)
+        self.board = board
+        self.inventory = inventory
+        self.game_number = int(data["game_number"])
+
+    def describe_position(self) -> str:
+        """Where every physical piece belongs, for an operator restoring the table."""
+        lines = [str(self.board), ""]
+        for arm in ArmId:
+            slots = [
+                f"{dead_label(arm, index)}={self.inventory.tokens[token].piece_type}"
+                f"({self.inventory.tokens[token].color.value.lower()})"
+                for index, token in enumerate(self.inventory.dead_rack_contents(arm))
+                if token is not None
+            ]
+            lines.append(f"{arm.value} rack: {', '.join(slots) or 'empty'}")
+        for token in self.inventory.tokens.values():
+            if token.logical_type is not None:
+                square = self.inventory.location_of(token.token_id).split(":")[-1]
+                lines.append(f"The {token.logical_type} on {square} is a pawn piece.")
+        return "\n".join(lines)
+
+    def play_game(
+        self,
+        vary_opening: bool = True,
+        max_plies: int | None = None,
+        resume: bool = False,
+    ) -> str:
+        if resume:
+            vary_opening = False
+        elif self.board != chess.Board():
             self.reset_board()
         self.total_blocked_skips = 0
         self.last_blocked_skips = 0
@@ -286,16 +373,31 @@ class GameManager:
         return self.board.result(claim_draw=True)
 
     def reset_board(self) -> None:
+        self.resetting = True
         self.execute_plan(self.reset_planner.plan_pathable(self.inventory, self.path_planner))
+        self.resetting = False
 
-    def run_endless(self, pause_s: float = 2.0) -> None:
-        self.initialize()
+    def run_endless(self, pause_s: float = 2.0, resume: bool = False) -> None:
         try:
+            if resume:
+                self.load_state()
+            self.initialize()
+            if not self.vision.verify_expected(self.board, self.inventory):
+                raise RuntimeError(
+                    "the table does not match the expected position; "
+                    f"missing={sorted(self.vision.last_missing)}, "
+                    f"extra={sorted(self.vision.last_extra)}"
+                )
+            # Only now replace an older saved game with this one.
+            self.table_confirmed = True
+            self.save_state()
             while True:
-                result = self.play_game(vary_opening=True)
+                result = self.play_game(vary_opening=True, resume=resume)
+                resume = False
                 print(f"Game {self.game_number + 1}: {result}")
                 self.reset_board()
                 self.game_number += 1
+                self.save_state()
                 time.sleep(pause_s)
         except KeyboardInterrupt:
             pass
