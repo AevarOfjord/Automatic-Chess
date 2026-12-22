@@ -41,7 +41,9 @@ Keyboard: `Space` play/pause · `N` step · `S` skip · `R` reset · `L` auto-lo
 
 Most chess robots pick pieces up. These arms cannot. Every transfer is one magnet-on slide in XY:
 
-- Empty-square A* plus an exterior 40 mm rim for detours
+- Empty-square A* plus a lane in the 30 mm table border for detours
+- Joint waypoints that keep the magnet within 1 mm of the planned line, without switching posture mid-carry
+- The twin moves the joints and lets the magnet follow, so a carry that strays is visible
 - One arm works; the other is parked (keep-out)
 - Blocked legal moves are skipped and counted, not forced through pieces
 - Mock hardware faults on a blocked corridor the same way real arms would (`--force-path` is chess-logic only)
@@ -72,7 +74,7 @@ chess.Board + PhysicalInventory
         ▼
 ChessMovePlanner → PhysicalTransfer[]
         ▼
-park opposite arm → XY path → 3R IK → SET_MAGNET
+park opposite arm → XY path → smooth joint path → SET_MAGNET
         ▼
 BoardVision occupancy  →  commit
 ```

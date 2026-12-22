@@ -61,7 +61,7 @@ Fill order: **top → bottom**, two columns, left→right in each row.
 
 | Piece | Size |
 |-------|------|
-| Magnetic play surface | at least **640 × 400 mm** |
+| Magnetic play surface | at least **700 × 460 mm** (the 640 × 400 mm grid plus a **30 mm** plain border, as in the CAD; pieces detour through it) |
 | Frame / clearance around | leave room for bases **50 mm** outside long edges and arm swing |
 | Overall footprint (rough) | plan ~**750 × 600+ mm** free for bases + rest poses |
 
@@ -182,7 +182,7 @@ White rack **C1–C2**, **20 mm** gap, chess **C3–C10**, **20 mm** gap, Black 
 
 ## 8. Build checklist (what to hit exactly)
 
-1. **Table:** **640 × 400 mm** — 50 mm piece cells + **20 mm** live/dead gaps
+1. **Table:** **640 × 400 mm** grid plus a flat **30 mm** border on every side — 50 mm piece cells + **20 mm** live/dead gaps
 2. **Chess area:** centers from **(−175, −175)** to **(+175, +175)** (still centered)
 3. **Bases:** **(0, ±255)** (55 mm off first grid row edge), rotation axes vertical
 4. **Links:** **200 / 160 / 180 mm** axis-to-axis

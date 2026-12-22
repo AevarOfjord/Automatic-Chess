@@ -272,24 +272,25 @@ static const char *refusalReason(const char *action, bool atRest) {
   return nullptr;
 }
 
+// Coordinated motion: all joints cover the same fraction of their remaining travel,
+// so they arrive together. The PC plans carries around other pieces assuming exactly
+// this (chess_robot/arm_path.py: interpolate_joints). Slew applies to the joint with
+// the furthest to go.
 static bool advanceToward(const Waypoint &target, float maxStepDeg) {
-  float goals[3] = {target.shoulderDeg, target.elbowDeg, target.wristDeg};
-  bool reached = true;
+  const float goals[3] = {target.shoulderDeg, target.elbowDeg, target.wristDeg};
+  float furthest = 0.0f;
   for (int j = 0; j < 3; ++j) {
-    float delta = goals[j] - currentDeg[j];
-    if (fabsf(delta) <= ANGLE_EPSILON_DEG) {
-      writeJoint(j, goals[j]);
-      continue;
-    }
-    float step = delta > 0 ? maxStepDeg : -maxStepDeg;
-    if (fabsf(step) >= fabsf(delta)) {
-      writeJoint(j, goals[j]);
-    } else {
-      writeJoint(j, currentDeg[j] + step);
-      reached = false;
-    }
+    furthest = fmaxf(furthest, fabsf(goals[j] - currentDeg[j]));
   }
-  return reached;
+  if (furthest <= ANGLE_EPSILON_DEG || furthest <= maxStepDeg) {
+    for (int j = 0; j < 3; ++j) writeJoint(j, goals[j]);
+    return true;
+  }
+  const float fraction = maxStepDeg / furthest;
+  for (int j = 0; j < 3; ++j) {
+    writeJoint(j, currentDeg[j] + (goals[j] - currentDeg[j]) * fraction);
+  }
+  return false;
 }
 
 static void handleCommand(const uint8_t *data, int length) {
