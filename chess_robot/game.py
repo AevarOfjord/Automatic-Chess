@@ -156,30 +156,13 @@ class GameManager:
         return self.players[white_index if self.board.turn is chess.WHITE else 1 - white_index]
 
     def plan_is_pathable(self, plan: MovePlan) -> bool:
-        """Return True if every transfer has a puck route and reachable endpoints."""
-
-        from .geometry import ScaraKinematics
+        """Return True if every transfer has a clear route the arm can actually follow."""
 
         try:
-            paths = self.path_planner.plan_transfers(self.inventory, plan.transfers)
-        except TrajectoryPlanningError:
+            self.path_planner.plan_transfers(self.inventory, plan.transfers)
+        except TrajectoryPlanningError as exc:
+            log.debug("plan not executable: %s", exc)
             return False
-        for transfer, path in zip(plan.transfers, paths, strict=True):
-            solver = ScaraKinematics(self.config.arm(transfer.arm))
-            # Endpoints must be in the arm workspace; intermediates may be skipped later.
-            for point, label in (
-                (path.points[0], "source"),
-                (path.points[-1], "destination"),
-            ):
-                reach = solver.inverse(point)
-                if not reach.reachable:
-                    log.debug(
-                        "plan not executable: %s cannot reach %s (%s)",
-                        transfer.arm.value,
-                        label,
-                        reach.reason,
-                    )
-                    return False
         return True
 
     def select_executable_move(self, preferred: chess.Move | None = None) -> chess.Move:

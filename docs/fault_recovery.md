@@ -9,7 +9,7 @@ When the PC raises a fault, motion stops. Do **not** clear the fault until the p
 | `gateway timeout` | Serial disconnect, wrong port, arm powered off | Check USB, COM port, power; PC retries timeouts once by default |
 | `pickup sensor did not detect a piece` | Missed grab, empty square, sensor wiring | Inspect magnet, puck, sensor; re-seat puck; home and retry |
 | `camera mismatch` | Piece slid, wrong square, lighting, stale calibration | Align pieces to logical board; recalibrate if needed |
-| `cannot plan puck path` | Crowded geometry / clearance too tight | Free blocked corridor; inspect trajectory clearance settings |
+| `cannot plan carry` | Crowded geometry / clearance too tight | Free blocked corridor; inspect trajectory clearance settings |
 | `cannot reach …` | Kinematics / park / base mis-config | Run reachability; verify `config.py` against table |
 | `emergency stop` | Button pressed, button unplugged, or a broken wire | Clear the danger, release the button, then follow the checklist. If the button is out, check the GPIO 32 wire |
 | `position unknown` | The arm lost servo power, so it may have been moved | Place it at rest by hand, then home it |

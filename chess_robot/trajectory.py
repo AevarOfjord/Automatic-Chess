@@ -7,12 +7,14 @@ from typing import Iterable, Protocol
 
 import chess
 
+from .arm_path import ArmPath, ArmPathError, ArmPathPlanner
 from .config import ArmId, RobotConfig
 from .geometry import BoardLayout, Point
 from .inventory import PhysicalInventory
 
 
 class TransferLike(Protocol):
+    arm: ArmId
     token_id: str
     source: str
     destination: str
@@ -47,6 +49,8 @@ class Obstacle:
 class PlannedPath:
     points: list[Point]
     obstacles: list[Obstacle]
+    # Joint waypoints that keep the working arm on ``points``; set when an arm is named.
+    arm_path: ArmPath | None = None
 
     @property
     def travel_mm(self) -> float:
@@ -71,6 +75,14 @@ class PuckTrajectoryPlanner:
         self.config = config or RobotConfig()
         self.layout = layout or BoardLayout(self.config)
         self.puck = puck or PuckModel()
+        self.arm_planners = {arm: ArmPathPlanner(self.config.arm(arm)) for arm in ArmId}
+
+    def plan_arm_path(self, arm: ArmId, points: list[Point]) -> ArmPath:
+        """Joint waypoints for ``arm`` along ``points``, or a planning error."""
+        try:
+            return self.arm_planners[arm].plan(points)
+        except ArmPathError as exc:
+            raise TrajectoryPlanningError(f"{arm.value} {exc}") from exc
 
     def plan_transfer(
         self,
@@ -78,12 +90,15 @@ class PuckTrajectoryPlanner:
         moving_token_id: str,
         source: str,
         destination: str,
+        arm: ArmId | None = None,
     ) -> PlannedPath:
+        """Plan one slide. Naming the ``arm`` also requires that it can follow the route."""
         start = self.layout.location(source)
         end = self.layout.location(destination)
         obstacles = self.obstacles_from_inventory(inventory, moving_token_id)
         points = self.plan_points(start, end, obstacles)
-        return PlannedPath(points, obstacles)
+        arm_path = self.plan_arm_path(arm, points) if arm is not None else None
+        return PlannedPath(points, obstacles, arm_path)
 
     def plan_transfer_with_detours(
         self,
@@ -91,14 +106,15 @@ class PuckTrajectoryPlanner:
         moving_token_id: str,
         source: str,
         destination: str,
+        arm: ArmId | None = None,
     ) -> PlannedPath:
-        """Plan a planar XY path, trying empty-square / buffer detours if blocked.
+        """Plan a planar XY path, trying empty-square / rack detours if blocked.
 
         Arms have no Z-lift, so this never jumps. A detour is still one sliding
         carry: the intermediate is a waypoint, not a drop.
         """
         try:
-            return self.plan_transfer(inventory, moving_token_id, source, destination)
+            return self.plan_transfer(inventory, moving_token_id, source, destination, arm)
         except TrajectoryPlanningError as direct_error:
             last_error: Exception = direct_error
             for mid_name in self._detour_locations(inventory, source, destination):
@@ -109,7 +125,9 @@ class PuckTrajectoryPlanner:
                     second = self.plan_transfer(
                         mid_state, moving_token_id, mid_name, destination
                     )
-                    return PlannedPath(first.points + second.points[1:], first.obstacles)
+                    points = first.points + second.points[1:]
+                    arm_path = self.plan_arm_path(arm, points) if arm is not None else None
+                    return PlannedPath(points, first.obstacles, arm_path)
                 except (TrajectoryPlanningError, ValueError) as exc:
                     last_error = exc
                     continue
@@ -124,7 +142,11 @@ class PuckTrajectoryPlanner:
         for transfer in transfers:
             paths.append(
                 self.plan_transfer_with_detours(
-                    state, transfer.token_id, transfer.source, transfer.destination
+                    state,
+                    transfer.token_id,
+                    transfer.source,
+                    transfer.destination,
+                    transfer.arm,
                 )
             )
             state.move(transfer.token_id, transfer.destination)
@@ -136,10 +158,6 @@ class PuckTrajectoryPlanner:
         occupied = set(inventory.locations.values())
         blocked = {source, destination}
         candidates: list[str] = []
-        for arm in ArmId:
-            buffer = f"buffer:{arm.value}"
-            if buffer not in blocked and buffer not in occupied:
-                candidates.append(buffer)
         for arm in ArmId:
             try:
                 empty_dead = inventory.first_empty_dead_slot(arm)
@@ -303,31 +321,19 @@ class PuckTrajectoryPlanner:
                 if self.point_clear(point, obstacles):
                     points.append(point)
 
-        for arm in ArmId:
-            for point in (self.layout.park(arm), self.layout.buffer(arm)):
-                if self.point_clear(point, obstacles):
-                    points.append(point)
-
-        # Exterior rim: no Z-lift, so crowded boards must slide around the table.
-        rim_mm = 40.0
+        # Border lane: no Z-lift, so crowded boards must slide around the outside. The
+        # puck has to stay on the table and out of the arm bases, which sit against
+        # its edge, so the lane keeps the whole puck inside the border.
+        rim_mm = self.config.table_border_mm - self.puck.puck_radius_mm - 1.0
         left = ox - rim_mm
         right = ox + self.config.table_width_mm + rim_mm
         bottom = oy - rim_mm
         top = oy + self.config.table_height_mm + rim_mm
-        rim_x = left
-        while rim_x <= right + 1e-6:
-            for y in (bottom, top):
-                point = Point(rim_x, y)
-                if self.point_clear(point, obstacles):
-                    points.append(point)
-            rim_x += step
-        rim_y = bottom + step
-        while rim_y <= top - step + 1e-6:
-            for x in (left, right):
-                point = Point(x, rim_y)
-                if self.point_clear(point, obstacles):
-                    points.append(point)
-            rim_y += step
+        columns = [self.layout.cell_center(c, 0).x_mm for c in range(self.config.table_columns)]
+        rows = [oy + (row + 0.5) * step for row in range(self.config.table_rows)]
+        lane = [Point(x, y) for x in (left, *columns, right) for y in (bottom, top)]
+        lane += [Point(x, y) for x in (left, right) for y in rows]
+        points.extend(point for point in lane if self.point_clear(point, obstacles))
 
         return self._dedupe(points)
 

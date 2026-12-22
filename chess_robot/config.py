@@ -60,6 +60,8 @@ class RobotConfig:
     dead_rack_columns: int = 2
     separator_width_mm: float = 20.0
     table_rows: int = 8
+    # Plain surface around the 640 x 400 grid (the CAD table is 700 x 460 mm).
+    table_border_mm: float = 30.0
     serial_port: str = "COM3"
     serial_baudrate: int = 115200
     response_timeout_s: float = 20.0

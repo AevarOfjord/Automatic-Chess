@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import chess
 
+from .arm_path import ArmPath, interpolate_joints, largest_joint_change
 from .config import ArmId, RobotConfig
 from .game import EngineProfile, Player, RandomPlayer, StockfishPlayer
 from .geometry import BoardLayout, JointPose, Point, ScaraKinematics
@@ -32,6 +33,10 @@ __all__ = [
     "PygameRenderer",
     "run_visual_simulator",
 ]
+
+
+# The firmware clamps every waypoint to SLEW_MAX_DPS; keep this equal to it.
+ARM_SLEW_DPS = 150.0
 
 
 @dataclass(frozen=True)
@@ -68,7 +73,6 @@ class VisualChessRobotSimulator:
         self.config = config or RobotConfig()
         self.options = options or VisualOptions()
         self.layout = BoardLayout(self.config)
-        self.kinematics = {arm: ScaraKinematics(self.config.arm(arm)) for arm in ArmId}
         self.board = chess.Board()
         self.inventory = PhysicalInventory()
         self.move_planner = ChessMovePlanner()
@@ -202,19 +206,7 @@ class VisualChessRobotSimulator:
         while guard < 5000 and (self.active_step or self.plan_queue or self.pending_plan):
             guard += 1
             if self.active_step:
-                step = self.active_step
-                arm = self.arms[step.arm]
-                arm.tool = step.end
-                arm.z_mm = step.end_z
-                if step.end_pose is not None:
-                    arm.pose = step.end_pose
-                else:
-                    reach = self.kinematics[step.arm].inverse(arm.tool, arm.pose)
-                    if reach.reachable:
-                        arm.pose = reach.pose
-                if step.on_end:
-                    step.on_end()
-                self.active_step = None
+                self._finish_step(self.active_step)
                 continue
             if self.plan_queue:
                 self._start_next_step()
@@ -463,18 +455,13 @@ class VisualChessRobotSimulator:
     ) -> None:
         plan_queue: list[AnimationStep] = []
         planned_paths: list[PlannedPath] = []
-        virtual_tools = {arm_id: arm.tool for arm_id, arm in self.arms.items()}
+        # Same sequence as DualArmHardware.transfer: both arms start each transfer parked.
+        for arm_id, arm in self.arms.items():
+            home = self._home_pose(arm_id)
+            if arm.pose != home:
+                plan_queue.append(self._joint_motion(arm_id, "outside rest", arm.pose or home, home))
         physical_state = self.inventory.clone()
         for index, transfer in enumerate(plan.transfers):
-            # Keep-out: opposite arm returns to outside rest before this arm works.
-            opposite = transfer.arm.opposite
-            park = self.layout.park(opposite)
-            if self._distance(virtual_tools[opposite], park) > 1.0:
-                fixed_z = self.config.arm(opposite).fixed_tool_z_mm
-                plan_queue.append(
-                    self._home_motion(opposite, "keep-out outside rest", virtual_tools[opposite], park, fixed_z)
-                )
-                virtual_tools[opposite] = park
             if precomputed_paths is not None:
                 planned_path = precomputed_paths[index]
             else:
@@ -483,14 +470,12 @@ class VisualChessRobotSimulator:
                     transfer.token_id,
                     transfer.source,
                     transfer.destination,
+                    transfer.arm,
                 )
             planned_paths.append(planned_path)
-            plan_queue.extend(
-                self._steps_for_transfer(transfer, virtual_tools[transfer.arm], planned_path.points)
-            )
+            assert planned_path.arm_path is not None
+            plan_queue.extend(self._steps_for_transfer(transfer, planned_path.arm_path))
             physical_state.move(transfer.token_id, transfer.destination)
-            virtual_tools[transfer.arm] = self.layout.location(transfer.destination)
-        plan_queue.extend(self._parking_steps(virtual_tools))
         self.plan_queue = plan_queue
         self.current_plan_paths = planned_paths
         self.stats.plan_transfers_total = len(plan.transfers)
@@ -503,13 +488,14 @@ class VisualChessRobotSimulator:
             self.stats.message = f"Move {plan.move.uci()}: {len(plan.transfers)} physical transfer(s)"
 
     def _steps_for_transfer(
-        self, transfer: PhysicalTransfer, start_tool: Point, carry_path: list[Point]
+        self, transfer: PhysicalTransfer, arm_path: ArmPath
     ) -> list[AnimationStep]:
         arm = self.arms[transfer.arm]
         source = self.layout.location(transfer.source)
         destination = self.layout.location(transfer.destination)
         fixed_z = self.config.arm(transfer.arm).fixed_tool_z_mm
         token_id = transfer.token_id
+        home = self._home_pose(transfer.arm)
 
         def pick() -> None:
             arm.held_token_id = token_id
@@ -528,13 +514,8 @@ class VisualChessRobotSimulator:
             arm.magnet_on = False
 
         steps = [
-            self._motion(
-                transfer.arm,
-                f"{transfer.reason}: approach source",
-                start_tool,
-                source,
-                fixed_z,
-                fixed_z,
+            self._joint_motion(
+                transfer.arm, f"{transfer.reason}: approach source", home, arm_path.pickup
             ),
             AnimationStep(
                 transfer.arm,
@@ -548,8 +529,8 @@ class VisualChessRobotSimulator:
                 on_end=pick,
             ),
         ]
-        for index, (a, b) in enumerate(zip(carry_path, carry_path[1:]), start=1):
-            steps.append(self._motion(transfer.arm, f"planar carry {index}", a, b, fixed_z, fixed_z))
+        for index, (a, b) in enumerate(zip(arm_path.poses, arm_path.carry), start=1):
+            steps.append(self._joint_motion(transfer.arm, f"planar carry {index}", a, b))
         steps.append(
             AnimationStep(
                 transfer.arm,
@@ -563,50 +544,29 @@ class VisualChessRobotSimulator:
                 on_end=drop,
             )
         )
+        steps.append(self._joint_motion(transfer.arm, "outside rest", arm_path.poses[-1], home))
         return steps
 
-    def _parking_steps(self, virtual_tools: dict[ArmId, Point]) -> list[AnimationStep]:
-        steps: list[AnimationStep] = []
-        for arm_id, arm in self.arms.items():
-            park = self.layout.park(arm_id)
-            fixed_z = self.config.arm(arm_id).fixed_tool_z_mm
-            start = virtual_tools[arm_id]
-            if self._distance(start, park) > 1.0:
-                steps.append(self._home_motion(arm_id, "outside rest", start, park, fixed_z))
-        return steps
-
-    def _home_motion(
-        self, arm_id: ArmId, label: str, start: Point, end: Point, fixed_z: float
-    ) -> AnimationStep:
+    def _home_pose(self, arm_id: ArmId) -> JointPose:
         cfg = self.config.arm(arm_id)
-        current_pose = self.arms[arm_id].pose
-        home_pose = JointPose(cfg.home_shoulder_deg, cfg.home_elbow_deg, cfg.home_wrist_deg)
-        joint_distance = 180.0
-        if current_pose is not None:
-            joint_distance = home_pose.joint_distance(current_pose)
+        return JointPose(cfg.home_shoulder_deg, cfg.home_elbow_deg, cfg.home_wrist_deg)
+
+    def _joint_motion(
+        self, arm_id: ArmId, label: str, start: JointPose, end: JointPose
+    ) -> AnimationStep:
+        """One firmware waypoint: coordinated joints at the controller's slew rate."""
+        z_mm = self.config.arm(arm_id).fixed_tool_z_mm
         return AnimationStep(
             arm_id,
             label,
-            start,
-            end,
-            fixed_z,
-            fixed_z,
-            max(0.2, joint_distance / 240.0),
-            end_pose=home_pose,
+            self.forward_kinematics(arm_id, start)[-1],
+            self.forward_kinematics(arm_id, end)[-1],
+            z_mm,
+            z_mm,
+            largest_joint_change(start, end) / ARM_SLEW_DPS,
+            start_pose=start,
+            end_pose=end,
         )
-
-    def _motion(
-        self,
-        arm_id: ArmId,
-        label: str,
-        start: Point,
-        end: Point,
-        start_z: float,
-        end_z: float,
-    ) -> AnimationStep:
-        distance = self._distance(start, end)
-        duration = max(0.12, distance / 320.0)
-        return AnimationStep(arm_id, label, start, end, start_z, end_z, duration)
 
     def _start_next_step(self) -> None:
         self.active_step = self.plan_queue.pop(0)
@@ -623,41 +583,25 @@ class VisualChessRobotSimulator:
             return
         step.elapsed_s += dt_s
         t = min(1.0, step.elapsed_s / max(step.duration_s, 0.001))
-        eased = t * t * (3.0 - 2.0 * t)
-        arm = self.arms[step.arm]
-        if step.end_pose is not None:
-            if step.start_pose is None:
-                step.start_pose = arm.pose
-            if step.start_pose is not None:
-                arm.pose = JointPose(
-                    step.start_pose.shoulder_deg
-                    + (step.end_pose.shoulder_deg - step.start_pose.shoulder_deg) * eased,
-                    step.start_pose.elbow_deg
-                    + (step.end_pose.elbow_deg - step.start_pose.elbow_deg) * eased,
-                    step.start_pose.wrist_deg
-                    + (step.end_pose.wrist_deg - step.start_pose.wrist_deg) * eased,
-                )
-                arm.tool = self.forward_kinematics(step.arm, arm.pose)[-1]
-            else:
-                arm.tool = step.end
-        else:
-            arm.tool = Point(
-                step.start.x_mm + (step.end.x_mm - step.start.x_mm) * eased,
-                step.start.y_mm + (step.end.y_mm - step.start.y_mm) * eased,
-            )
-        arm.z_mm = step.start_z + (step.end_z - step.start_z) * eased
-        if step.end_pose is None:
-            reach = self.kinematics[step.arm].inverse(arm.tool, arm.pose)
-            if reach.reachable:
-                arm.pose = reach.pose
         if t >= 1.0:
-            arm.tool = step.end
-            arm.z_mm = step.end_z
-            if step.end_pose is not None:
-                arm.pose = step.end_pose
-            if step.on_end:
-                step.on_end()
-            self.active_step = None
+            self._finish_step(step)
+            return
+        if step.start_pose is not None and step.end_pose is not None:
+            # Move the joints and let the tool follow, exactly as the real arm does.
+            # Never place the tool directly: that would hide a carry that strays.
+            arm = self.arms[step.arm]
+            arm.pose = interpolate_joints(step.start_pose, step.end_pose, t)
+            arm.tool = self.forward_kinematics(step.arm, arm.pose)[-1]
+
+    def _finish_step(self, step: AnimationStep) -> None:
+        arm = self.arms[step.arm]
+        arm.z_mm = step.end_z
+        if step.end_pose is not None:
+            arm.pose = step.end_pose
+            arm.tool = self.forward_kinematics(step.arm, arm.pose)[-1]
+        if step.on_end:
+            step.on_end()
+        self.active_step = None
 
     def _commit_pending_plan(self) -> None:
         if self.pending_plan is None:

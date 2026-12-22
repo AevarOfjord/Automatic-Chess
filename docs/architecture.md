@@ -22,7 +22,7 @@ ChessMovePlanner ──► list[PhysicalTransfer]
 for each transfer:
    park opposite arm (keep-out)
    PuckTrajectoryPlanner (XY around other pucks)
-   planar 3R IK waypoints
+   ArmPathPlanner (smooth joint waypoints that hold the XY line)
    GatewayTransport / MockGatewayTransport
    SET_MAGNET on/off
         │
@@ -50,6 +50,7 @@ commit board + inventory
 | `planning.py` | Legal move → physical transfers; reset evacuate/place |
 | `inventory.py` | Token IDs, locations, dead racks |
 | `trajectory.py` | Collision-free puck XY graph search |
+| `arm_path.py` | Joint waypoints that hold a route without switching posture |
 | `geometry.py` | Board mm frame + planar 3R inverse kinematics |
 | `hardware.py` | Lock, park policy, retries, magnet sequence |
 | `protocol.py` | Command/response JSON + journal |
