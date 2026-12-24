@@ -116,7 +116,7 @@ The parts have been checked in CAD and in simulation, but not printed yet.
 ## A second design
 
 [`lifting_robot/`](lifting_robot/README.md) holds a separate robot whose arms grip pieces and lift them: printable parts, hardware list and build steps.
-It has not been built, has no control software yet, and shares no parts with the robot described here.
+It has [its own software](lifting_robot/software.md), has not been built, and shares no parts with the robot described here.
 
 <p align="center">
   <img src="Images/cad_assembly.png" alt="CAD: printable arms, board and camera frame" width="72%">

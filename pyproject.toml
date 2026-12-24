@@ -27,14 +27,14 @@ dev = [
 chess-robot = "chess_robot.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["chess_robot*"]
+include = ["chess_robot*", "lifting_robot"]
 
 [tool.setuptools.package-data]
 chess_robot = ["py.typed"]
 
 [tool.ruff]
 target-version = "py311"
-src = ["chess_robot", "tests"]
+src = ["chess_robot", "lifting_robot", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F"]
