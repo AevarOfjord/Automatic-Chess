@@ -1,0 +1,74 @@
+# Lifting robot (second design, not built yet)
+
+Two arms that **pick chess pieces up** and set them down. It is a separate design from the sliding robot in the rest of this repository.
+
+![Both arms over the board, from four sides](images/robot.png)
+
+| | Sliding robot (rest of the repository) | Lifting robot (this folder) |
+|---|---|---|
+| Moves a piece | Slides it with a magnet | Grips its knob and lifts it |
+| Squares | 50 mm | 35 mm |
+| Control software | `chess_robot/` and `firmware/` | **None yet** |
+| Parts and guides | `cad/` and `docs/` | This folder |
+
+Do not mix parts, wiring or software between the two.
+
+## Status
+
+- **Nothing has been printed or built.** It has only been checked in CAD and simulation.
+- **There is no control software for it.** `chess_robot/` cannot drive these arms.
+- In simulation both arms reach all 64 squares and the 16 tray places. The open fingers keep about 2.9 mm from neighbouring pieces, and 1 mm inside their cover.
+- Estimated sag: the upper arm 0.67 mm and the forearm under 0.3 mm, against a 1 mm limit.
+- Not confirmed: the size of the small servo's shaft and horn, cable lengths, and the wiring.
+- Joint limits for any future software: shoulder -52 to 115 degrees, elbow 0 to 150 degrees, lift 0 to 55 mm, grip 0 to 24 degrees. Past them an arm meets its own cable or gear cover.
+
+Have someone qualified check the design and the wiring before you use it.
+
+## How it works
+
+Each arm swings flat on two bearings at the shoulder and two at the elbow (195 mm + 195 mm), so the motors never hold the arm's weight.
+A small servo drives a rack on a linear rail to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
+A stop button drops a relay that cuts power to every motor.
+
+![One forearm with its lift and gripper](images/lift_and_gripper.png)
+
+## Build it
+
+1. [Hardware list](hardware.md): what to buy
+2. [Print it](#print-it): plates and single parts
+3. [Assembly](assembly.md): from the first test print to the stop button test
+
+## Print it
+
+`print/` holds 18 plates for a 256 x 256 mm bed, one filament each, with walls, infill and supports already set.
+They total about 3 kg of PETG. On a smaller bed, use the single parts in `stl/`, which lie the right way up. The upper arm is the longest: it is 253 mm long and fits a 220 mm bed when turned about 60 degrees.
+
+| Plates | Filament |
+|--------|----------|
+| 01 to 04, board quarters | Dark brown |
+| 05 and 06, light squares | Cream |
+| 07 and 08, console and trays | Dark green |
+| 09 to 11, first arm and console lid | Ivory |
+| 12 and 13, hubs, fingers, gears and inlays | Brass |
+| 14 to 16, second arm | Red |
+| 17, pieces | Ivory |
+| 18, pieces | Red |
+
+- The board's letters and the trays' rings are the last two layers, from 12.0 mm up. Change filament there if you want them in a light color.
+- If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 60 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, spacers and pieces 100 %. The driven finger and the knights need supports.
+- With `stl/`, print both arms from the same files. How many of each: 1 per arm unless listed here.
+
+| File in `stl/` | Total |
+|------|-------|
+| `tile` | 32 |
+| `tray` | 4 |
+| `board_*`, `console`, `console_lid` | 1 each |
+| Pieces, per color | `pawn` 8, `rook` `knight` `bishop` `queen` 2, `king` 1 |
+
+## Change it
+
+`source/robot.step` opens the whole robot in any CAD program.
+
+`source/gen.py` generates every part as a Partdown file, for the 3D Builds artifact type on claude.ai, which made the files here. That tool is not included.
+`python source/gen.py OUTPUT_FOLDER` writes to `OUTPUT_FOLDER/project`. Nothing rebuilds `stl/`, `print/` or `robot.step` automatically, so export them again after a change.
+`source/clash.py` sweeps the arms through their travel and looks for collisions. It reads a mesh export from the same tool.
