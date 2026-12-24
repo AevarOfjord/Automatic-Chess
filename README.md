@@ -113,6 +113,11 @@ Useful visual flags: `--paused`, `--speed 2`, `--max-plies 20`, `--seed 7`.
 Printable files are in [`cad/stl`](cad/stl), editable ones in [`cad/step`](cad/step), and the board and puck artwork in [`cad/print`](cad/print).
 The parts have been checked in CAD and in simulation, but not printed yet.
 
+## A second design
+
+[`lifting_robot/`](lifting_robot/README.md) holds a separate robot whose arms grip pieces and lift them: printable parts, hardware list and build steps.
+It has not been built, has no control software yet, and shares no parts with the robot described here.
+
 <p align="center">
   <img src="Images/cad_assembly.png" alt="CAD: printable arms, board and camera frame" width="72%">
 </p>
