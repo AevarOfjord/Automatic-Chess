@@ -26,11 +26,11 @@ If they don't, measure the servo and change the design before you print the rest
 
 ### Number the servos and center them
 
-Connect one servo at a time to a servo adapter and use the maker's software.  
+Connect one servo at a time to a servo adapter, with the adapter's jumper on B. [Install the program](software.md#install) first.  
 Big servos take 12 V. Small servos take 6 V, never 12 V.  
 Big servos: ivory shoulder 1, ivory elbow 2, red shoulder 3, red elbow 4.  
 Small servos: ivory lift 1, ivory grip 2, red lift 3, red grip 4.  
-Move each to the middle of its travel, and label it.
+For each: `python -m lifting_robot servo test`, then `servo number 1` with its own number, then `servo center`. Label it.
 
 ### Glue on the small servos' horns
 
@@ -210,9 +210,13 @@ Plug both adapters into the USB hub.
 
 Keep hands clear of both arms.  
 Plug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.  
-Don't run the arms until this works. The program must also wait for a person before it moves after a stop.
+Don't run the arms until this works. After a stop the program stays stopped until you type `go`.
 
 ### 31. Close the lid
 
 Four M3 x 8 screws.  
 The arms swing about 60 mm past the ends of the base, so leave that space clear.
+
+### 32. Teach it and test it
+
+Follow [the software guide](software.md#one-arm), one arm at a time.

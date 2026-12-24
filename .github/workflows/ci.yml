@@ -30,7 +30,7 @@ jobs:
           pip install ruff
 
       - name: Ruff
-        run: ruff check chess_robot tests cad
+        run: ruff check chess_robot tests cad lifting_robot/*.py
 
       - name: Unit tests (also runs the arm firmware on the host with g++)
         run: python -m unittest discover -v
@@ -40,6 +40,9 @@ jobs:
 
       - name: Headless mock simulate
         run: python -m chess_robot simulate --random --games 1 --max-plies 12 --seed 1
+
+      - name: Lifting robot on simulated arms
+        run: python -m lifting_robot play --mock --random --games 1 --max-moves 12 --seed 1
 
   firmware:
     runs-on: ubuntu-latest

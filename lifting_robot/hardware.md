@@ -11,7 +11,7 @@ A rough total is about $370 including filament. Prices were not checked shop by 
 |------|-------|-------|
 | Waveshare ST3215 bus servo, **12 V version** | 4 | Shoulder and elbow of each arm |
 | Waveshare SC09 bus servo, 6 V, 2.3 kg cm | 4 | Lift and grip of each arm. **Never connect these to 12 V.** Uses its round white horn |
-| Waveshare Bus Servo Adapter (A), 42 x 33 mm | 2 | One for the 12 V servos, one for the 6 V servos |
+| Waveshare Bus Servo Adapter (A), 42 x 33 mm | 2 | One for the 12 V servos, one for the 6 V servos. Jumper on **B** for USB. Its maker lists 9 to 12.6 V input, so check that it works at 6 V with the first SC09 |
 | 12 V to 6 V step-down converter, 5 A | 1 | Set to 6.0 V with a multimeter before connecting it |
 | 12 V automotive relay, 30 A, with socket | 1 | Cuts all servo power |
 | 22 mm latching mushroom stop button, **normally closed** | 1 | In the relay's coil line |

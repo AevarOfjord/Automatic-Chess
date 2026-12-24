@@ -8,7 +8,7 @@ Two arms that **pick chess pieces up** and set them down. It is a separate desig
 |---|---|---|
 | Moves a piece | Slides it with a magnet | Grips its knob and lifts it |
 | Squares | 50 mm | 35 mm |
-| Control software | `chess_robot/` and `firmware/` | **None yet** |
+| Control software | `chess_robot/` and `firmware/` | [`python -m lifting_robot`](software.md), no microcontroller |
 | Parts and guides | `cad/` and `docs/` | This folder |
 
 Do not mix parts, wiring or software between the two.
@@ -16,11 +16,11 @@ Do not mix parts, wiring or software between the two.
 ## Status
 
 - **Nothing has been printed or built.** It has only been checked in CAD and simulation.
-- **There is no control software for it.** `chess_robot/` cannot drive these arms.
+- Its [control software](software.md) has only run on simulated servos. `chess_robot` cannot drive these arms.
 - In simulation both arms reach all 64 squares and the 16 tray places. The open fingers keep about 2.9 mm from neighbouring pieces, and 1 mm inside their cover.
 - Estimated sag: the upper arm 0.67 mm and the forearm under 0.3 mm, against a 1 mm limit.
 - Not confirmed: the size of the small servo's shaft and horn, cable lengths, and the wiring.
-- Joint limits for any future software: shoulder -52 to 115 degrees, elbow 0 to 150 degrees, lift 0 to 55 mm, grip 0 to 24 degrees. Past them an arm meets its own cable or gear cover.
+- Joint limits, which the software keeps: shoulder -52 to 115 degrees, elbow 0 to 150 degrees, lift 0 to 55 mm, grip 0 to 24 degrees. Past them an arm meets its own cable or gear cover.
 
 Have someone qualified check the design and the wiring before you use it.
 
@@ -37,6 +37,7 @@ A stop button drops a relay that cuts power to every motor.
 1. [Hardware list](hardware.md): what to buy
 2. [Print it](#print-it): plates and single parts
 3. [Assembly](assembly.md): from the first test print to the stop button test
+4. [Software](software.md): from the first servo to a game
 
 ## Print it
 
