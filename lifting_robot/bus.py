@@ -244,10 +244,20 @@ def open_serial(device: str) -> Port:
         raise BusError(f"cannot open {device}: {exc}") from exc
 
 
+PICO = 0x2E8A  # USB maker number of the Raspberry Pi Pico behind the console's buttons
+
+
 def usb_ports() -> list[str]:
+    """Where a servo adapter may be. A servo packet would stop the button board's program, so not there."""
     from serial.tools import list_ports
 
-    return sorted(port.device for port in list_ports.comports() if port.vid is not None)
+    return sorted(port.device for port in list_ports.comports() if port.vid not in (None, PICO))
+
+
+def panel_ports() -> list[str]:
+    from serial.tools import list_ports
+
+    return sorted(port.device for port in list_ports.comports() if port.vid == PICO)
 
 
 def connect(devices: list[str], ids: Iterable[int] = range(1, 5)) -> dict[Family, ServoBus]:

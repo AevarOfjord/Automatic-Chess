@@ -202,13 +202,13 @@ class Table:
             servo.low, servo.high = -math.inf, math.inf
             servo.step(0)
 
-    def press_stop(self) -> None:
+    def power_off(self) -> None:
         for port in self.ports.values():
             port.powered = False
         for servo in self.servos.values():
             servo.power_cycle()
 
-    def release_stop(self) -> None:
+    def power_on(self) -> None:
         for port in self.ports.values():
             port.powered = True
 

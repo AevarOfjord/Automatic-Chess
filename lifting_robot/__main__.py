@@ -19,6 +19,7 @@ from .bus import BIG, SMALL, BusError, Family, ServoBus, connect, detect_family,
 from .calibration import FAMILY, SERVO_IDS, SQUARES, ArmCalibration, CalibrationError
 from .game import Game
 from .geometry import JOINTS, Side, all_places, place_point, reaches
+from .panel import BLINK, BUTTONS, LABELS, ON, Buttons, Panel, PanelLost, find_panel
 from .robot import Fault, NotReady, RealClock, Robot, Settings
 from .simulation import SimClock, Table, true_calibration
 
@@ -196,10 +197,10 @@ class Session:
         while True:
             print(
                 "\nBefore the arms move:\n"
-                "  1. The stop button is released and the lamp is lit.\n"
+                "  1. The power switch is on and lit.\n"
                 "  2. No piece is in the fingers.\n"
                 "  3. Turn each arm by hand to its rest place: off the board, folded out to its owner's right.\n"
-                "  4. Keep hands clear, with one hand near the stop button."
+                "  4. Keep hands clear, with one hand near the power switch."
             )
             confirm("The arms will raise their heads and go to rest.", self.asker)
             try:
@@ -402,10 +403,10 @@ def supervised(session: Session, run: Callable[[], None]) -> int:
         return 0
     except KeyboardInterrupt:
         robot.freeze("stopped from the keyboard")
-        print("\nStopped. The arms hold still. Press the stop button before you touch them.")
+        print("\nStopped. The arms hold still. Switch the power off before you touch them.")
         return 130
     except Fault as exc:
-        print(f"\nSTOPPED: {exc}.\nPress the stop button before you touch the arms.")
+        print(f"\nSTOPPED: {exc}.\nSwitch the power off before you touch the arms.")
         return 1
     finally:
         robot.close()
@@ -423,15 +424,20 @@ def play_command(args: argparse.Namespace) -> int:
         session = Session(args, tuple(Side), list(probe.pieces.places.values()))
         game = probe
         game.robot, game.pgn_path = session.robot, folder / GAMES.name
-        return play(session, game, args)
+        panel = None if args.mock or args.keyboard else find_panel()
+        if panel is None and not args.mock:
+            print("Playing from the keyboard" + ("." if args.keyboard else ": no button board found."))
+        return play(session, game, args, panel)
     finally:
         for player in players:
             player.close()
 
 
-def play(session: Session, game: Game, args: argparse.Namespace) -> int:
+def play(session: Session, game: Game, args: argparse.Namespace, panel: Panel | None = None) -> int:
     robot = session.robot
     try:
+        if panel:
+            return Buttons(panel, robot, game).play(args.games, args.max_moves)
         while True:
             try:
                 print("\nThe table has to look like this:\n\n" + game.describe())
@@ -448,12 +454,46 @@ def play(session: Session, game: Game, args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         robot.freeze("stopped from the keyboard")
         print(
-            "\nStopped. The arms hold still. Press the stop button before you touch them.\n"
+            "\nStopped. The arms hold still. Switch the power off before you touch them.\n"
             "Go on later with: python -m lifting_robot play --resume"
         )
         return 130
+    except PanelLost as exc:
+        robot.freeze(str(exc))
+        print(
+            f"\nSTOPPED: {exc}.\nThe arms hold still. Switch the power off before you touch them.\n"
+            "Go on later with: python -m lifting_robot play --resume"
+        )
+        return 1
     finally:
+        if panel:
+            panel.close()
         robot.close()
+
+
+def panel_command(args: argparse.Namespace) -> int:
+    """Lights one button after the other, and waits for each to be pressed."""
+    panel = find_panel()
+    if panel is None:
+        print("No button board found. Is its USB lead plugged in, and is main.py on it?")
+        return 1
+    try:
+        for name in BUTTONS:
+            panel.lights(**{name: BLINK})
+            print(f"Press the blinking button. It has to be {LABELS[name]}.")
+            pressed = panel.wait(*BUTTONS)
+            if pressed != name:
+                print(f"That was {LABELS[pressed]}. Two wires are swapped: check the lights and the buttons.")
+                return 1
+        panel.lights(**{name: ON for name in BUTTONS})
+        print("Good. All five are lit now; press any of them to finish.")
+        panel.wait(*BUTTONS)
+        return 0
+    except PanelLost as exc:
+        print(f"{exc}")
+        return 1
+    finally:
+        panel.close()
 
 
 def make_players(args: argparse.Namespace) -> tuple[Player, Player]:
@@ -506,6 +546,8 @@ def parser() -> argparse.ArgumentParser:
 
     add("check", "read every servo; moves nothing", check_command)
 
+    add("panel", "try the console's buttons and lights; moves nothing", panel_command)
+
     sub = add("calibrate", "teach the robot where one arm's joints are", calibrate_command)
     sub.add_argument("--arm", choices=[s.value for s in Side], required=True)
 
@@ -526,6 +568,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--games", type=positive, help="stop after this many (default: play on)")
     sub.add_argument("--max-moves", type=positive, help="end each game after this many single moves")
     sub.add_argument("--resume", action="store_true", help="go on with a stopped game")
+    sub.add_argument("--keyboard", action="store_true", help="ask on the keyboard, not with the console's buttons")
     sub.add_argument("--random", action="store_true", help="random legal moves instead of Stockfish")
     sub.add_argument("--seed", type=int)
     sub.add_argument("--engine", help="path of the chess engine")

@@ -58,6 +58,10 @@ Big servos: ivory shoulder 1, ivory elbow 2, red shoulder 3, red elbow 4.
 Small servos: ivory lift 1, ivory grip 2, red lift 3, red grip 4.  
 For each: `python -m lifting_robot servo test`, then `servo number 1` with its own number, then `servo center`. Label it.
 
+### Put the program on the button board
+
+Follow [the software guide](software.md#the-button-board). It is easier now than when the board is taped in.
+
 ### Glue on the small servos' horns
 
 Unscrew the round white horns from the four small servos.  
@@ -139,7 +143,7 @@ Three wood screws from below.
 
 ### 11. Tape in the electronics
 
-Two servo adapters, the 6 V converter, the relay, the fuse holder and three lever connectors. Their places are in [`source/robot.step`](source/robot.step).  
+Two servo adapters, the 6 V converter, the button board with its pins up, the fuse holder and two lever connectors. Their places are in [`source/robot.step`](source/robot.step).  
 The power socket goes in the back panel.
 
 ### 12. Fit the elbow servo
@@ -238,20 +242,22 @@ Turn each joint through its travel by hand. Nothing should pull tight.
 
 Repeat the arm's steps with the red parts, facing the first arm.
 
-### 30. Fit the lamp and stop button
+### 30. Fit the power switch and buttons
 
-Both clamp in the lid with their own nuts.
+The switch snaps in below the red line, with its on side toward the back.  
+From the back: blue, green, yellow, white, red. Each clamps in with its own nut.
 
 ### 31. Wire it, and test it
 
 Power unplugged. Follow [the wiring guide](wiring.md) step by step, up to closing the lid.  
 Don't plug any servo in until that guide says so.
 
-### 32. Test the stop button first
+### 32. Test the power switch first
 
 Keep hands clear of both arms.  
-Plug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.  
-Don't run the arms until this works. After a stop the program stays stopped until you type `go`.
+Switch on: its light comes on. Switch off: the light goes out and both arms must go limp.  
+Don't run the arms until this works. The switch is the only stop that works whatever the computer does, so keep it within reach.  
+When the power comes back the arms stay limp until someone presses SET UP.
 
 ### 33. Close the lid
 

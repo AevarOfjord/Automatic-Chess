@@ -97,7 +97,7 @@ if __name__=="__main__":
         for kk,v in sorted(w.items(),key=lambda t:t[1][0]): print(v,kk)
     if what=='move':
         random.seed(int(sys.argv[3])); w={}; n=0
-        std={n_:(M(B[n_]),B[n_]['shape']) for n_ in names if any(s in n_ for s in ('console','stop','lamp'))}; std.update(red)
+        std={n_:(M(B[n_]),B[n_]['shape']) for n_ in names if any(s in n_ for s in ('console','switch','button_'))}; std.update(red)
         q=B[[n for n in names if 'ivory_queen' in n][0]]['shape']
         while time.time()-T0<45:
             a,b=random.sample(sq+tr,2); A,Bb=np.array(tgt(0,a)),np.array(tgt(0,b)); n+=1

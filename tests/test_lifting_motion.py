@@ -205,7 +205,7 @@ class MotionTest(unittest.TestCase):
         table.servos[Side.IVORY, "lift"].memory[62] = 120
         self.refuses(table, robot, "12.0 V")
         table, robot, _ = make()
-        table.press_stop()
+        table.power_off()
         self.refuses(table, robot, "does not answer")
         table, robot, _ = make()
         del robot.arms[Side.RED]
@@ -224,7 +224,7 @@ class MotionTest(unittest.TestCase):
 
         clock.tables.insert(0, Event())  # type: ignore[arg-type]
 
-    def test_stop_button_and_power_coming_back(self) -> None:
+    def test_power_switch_and_power_coming_back(self) -> None:
         # Released again at once, or only after the program has noticed
         for release_after in (0.0, 1.0):
             table, robot, clock = make(["e2"])
@@ -232,14 +232,14 @@ class MotionTest(unittest.TestCase):
             table.dropped_on_purpose = True
 
             def tap(table=table, clock=clock, wait=release_after) -> None:
-                table.press_stop()
+                table.power_off()
                 if wait:
-                    self.during(clock, wait, table.release_stop)
+                    self.during(clock, wait, table.power_on)
                 else:
-                    table.release_stop()
+                    table.power_on()
 
             self.during(clock, 3.0, tap)
-            with self.assertRaisesRegex(Fault, "stop button"):
+            with self.assertRaisesRegex(Fault, "switched off"):
                 robot.carry(Side.IVORY, "e2", "e4")
             clock.sleep(3)
             where = {k: s.position for k, s in table.servos.items()}
@@ -254,9 +254,9 @@ class MotionTest(unittest.TestCase):
     def test_stop_while_the_engine_thinks(self) -> None:
         table, robot, clock = make(["e2"])
         robot.start()
-        table.press_stop()
+        table.power_off()
         clock.sleep(1)
-        table.release_stop()
+        table.power_on()
         clock.sleep(1)
         with self.assertRaisesRegex(Fault, "lost its power"):
             robot.carry(Side.IVORY, "e2", "e4")

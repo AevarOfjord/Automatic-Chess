@@ -6,7 +6,7 @@ Safety rules, all kept in this file:
 * The computer sends every small step of a motion. If this program dies, the arms stop.
 * Each step is compared with where the joints really are. A blocked, slow, hot, overloaded
   or silent servo freezes both arms.
-* The stop button cuts servo power. A servo that has lost power comes back limp, so a joint
+* The console's power switch cuts servo power, whatever this program does. A servo that has lost power comes back limp, so a joint
   without torque means "stopped", even if power has already returned. Nothing here switches
   torque back on except ``start``.
 * An arm swings only with its head up, and only if its path stays clear of the other arm.
@@ -15,7 +15,7 @@ Safety rules, all kept in this file:
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
@@ -90,6 +90,8 @@ class Robot:
         self.goal: dict[Joint, float] = {}
         self.started = False
         self.fault = "the arms have not been started"
+        # Called at every small step. What it raises stops the arms.
+        self.watch: Callable[[], None] = lambda: None
         self._top_speed = dict(self.settings.top_speed)
         self._max_lag = dict(self.settings.max_lag)
         self._tolerance = dict(self.settings.tolerance)
@@ -116,9 +118,9 @@ class Robot:
         try:
             reading = self.reading(joint)
         except BusError as exc:
-            raise Fault(f"{label}: {exc}. Was the stop button pressed, or a cable pulled?") from exc
+            raise Fault(f"{label}: {exc}. Was the power switched off, or a cable pulled?") from exc
         if not reading.torque_on:
-            raise Fault(f"{label}: the servo lost its power for a moment, as when the stop button is pressed")
+            raise Fault(f"{label}: the servo lost its power for a moment, as when it is switched off")
         # A servo that has squeezed a knob for a while reports overload and eases off by itself.
         problems = reading.problems(ignore=OVERLOAD_BIT if joint[1] == "grip" else 0)
         if problems:
@@ -146,7 +148,7 @@ class Robot:
                     if side in self.arms and not here:
                         raise NotReady(
                             f"the {side.value} {name} servo ({family.name} number {SERVO_IDS[side][name]}) does not "
-                            "answer. Is the power on, the stop button released and the arm plugged in?"
+                            "answer. Is the power switch on and the arm plugged in?"
                         )
                     if side not in self.arms and here:
                         raise NotReady(
@@ -213,7 +215,7 @@ class Robot:
         except BaseException as exc:
             self.freeze(str(exc) or type(exc).__name__)
             if isinstance(exc, BusError):
-                raise Fault(f"{exc}. Was the stop button pressed, or a cable pulled?") from exc
+                raise Fault(f"{exc}. Was the power switched off, or a cable pulled?") from exc
             raise
 
     def freeze(self, reason: str) -> None:
@@ -267,6 +269,7 @@ class Robot:
         )
         began = self.clock.time()
         while True:
+            self.watch()
             f = min(1.0, (self.clock.time() - began) / duration)
             smooth = f**3 * (10 - 15 * f + 6 * f**2)
             self._command({j: start[j] + (end[j] - start[j]) * smooth for j in joints})
@@ -293,6 +296,7 @@ class Robot:
         """Waits until the joints stand still on target, and nudges those that stop short."""
         deadline = self.clock.time() + self.settings.settle_s
         while True:
+            self.watch()
             self.clock.sleep(0.1)
             off = {joint: target - self._checked(joint) for joint, target in end.items()}
             late = {j: miss for j, miss in off.items() if abs(miss) > self._tolerance[j[1]]}
