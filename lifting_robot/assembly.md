@@ -25,6 +25,11 @@ Print one elbow cap, one servo plate and the hub first.
 Try each on its servo. The big servo should slide in by hand, and its horn's four holes should meet the hub's.  
 If they don't, measure the servo and change the design before you print the rest.
 
+Measure these first. They are [estimates](hardware.md#sizes-the-design-uses), not makers' figures:
+
+- ST3215: how far the horn's face stands above the case. The design has 1.1 mm.
+- SC09: the width over its two ears, 32.2 mm in the design, and how far the shaft is from the case's end.
+
 ### Number the servos and center them
 
 Connect one servo at a time to a servo adapter, with the adapter's jumper on B. [Install the program](software.md#install) first.  
@@ -63,7 +68,8 @@ Do the arm steps with the ivory parts first. The red arm repeats them.
 ### 1. Screw in the shoulder servo
 
 Slide a big servo up into the column, shaft up.  
-From above, drive two M2 x 6 screws through the ledge into it.
+Plug one lead of the big line into each of its sockets first.  
+From above, drive two M2 x 8 screws through the ledge into it, then push on its horn.
 
 ### 2. Press in the shoulder bearings
 
@@ -72,7 +78,8 @@ Push only on the outer ring.
 
 ### 3. Fasten the hub to the servo
 
-Lower the brass hub through the bearings onto the servo's horn.  
+The horn's own middle screw goes in first.  
+Lower the brass hub through the bearings onto the horn. It should stop about 0.1 mm above it, so the screws pull it down.  
 Four M3 x 12 screws, down the four deep holes.
 
 ### 4. Bolt the column to the base
@@ -111,7 +118,7 @@ The power socket goes in the back panel.
 ### 11. Fit the elbow servo
 
 Drop a big servo into the upper arm, shaft down.  
-From below, drive two M2 x 6 screws into it.
+From below, drive two M2 x 8 screws into it, then push on its horn.
 
 ### 12. Press in the elbow bearings
 
@@ -159,56 +166,69 @@ Two M3 x 8 screws hold the cover.
 Two M3 x 8 screws. The lip goes over the teeth, outside the gear.  
 Slide the head up and down again. Nothing should rub.
 
-### 21. Join the forearm to the elbow
+### 21. Join the small servos' leads
+
+Do this on the bench. Cut the plugs off both servos' leads, and thread 1 m of 3-core cable in through the hole on top.  
+Pull them out through the window in the forearm's side. Solder red to red, black to black and white to white: the line and both leads.  
+Cover each joint with 3 mm heat-shrink, 10 mm long. Tuck the joints in and close the cover with one M3 x 8 screw.
+
+### 22. Loop the grip servo's lead
+
+Lead it out of the head's top, down beside the head, round a loop and up to the hole in the forearm's side.  
+Cover the loop with 5 mm spiral wrap. It rolls as the head moves, so check that nothing pulls or rubs over the full 55 mm.
+
+### 23. Join the forearm to the elbow
 
 Set the elbow servo to its middle and hold the forearm at a right angle to the upper arm.  
 Push it up through the bearings. Four M3 x 12 screws from below, then press in the brass plug.
 
-### 22. Join the arm to the shoulder
+### 24. Join the arm to the shoulder
 
 Set the shoulder servo to its middle, and point the arm to the right as you face the board, then about 30 degrees toward the board.  
 Four M4 x 20 screws go down into the hub.
 
-### 23. Run the cables through the arm
+### 25. Run the two lines through the arm
 
-Solder 3-core cable onto the servo leads and cover each joint with heat-shrink.  
-Big servos share one line and small servos share another. Leave the elbow a loose 50 mm, and the grip servo 80 mm for its lift.
+Two 3-core cables come up through the base: the big line for both ST3215 servos, and the small line for both SC09 servos.  
+The small line is the cable that already hangs from the forearm. Thread it back along the arm.  
+Both go along the arm's channel, over the shoulder and through the column's side hole.  
+The big line ends in the elbow servo.
 
-### 24. Close the elbow and the arm
+### 26. Close the elbow and the arm
 
 First thread the cables through the middle holes of both parts.  
-Four M3 x 8 screws hold the elbow cap.  
+Four M3 x 8 socket screws hold the elbow cap, over the plugs.  
 Press in the brass inlay last. It hides the arm's screws and cables.
 
-### 25. Wrap the cables in two arches
+### 27. Wrap the cables in two arches
 
 Cover the bare cables with spiral wrap, and push its ends into the holes.  
 Turn each joint through its travel by hand. Nothing should pull tight.
 
-### 26. Build the red arm the same way
+### 28. Build the red arm the same way
 
 Repeat the arm's steps with the red parts, facing the first arm.
 
-### 27. Fit the lamp and stop button
+### 29. Fit the lamp and stop button
 
 Both clamp in the lid with their own nuts.
 
-### 28. Wire it, and test it
+### 30. Wire it, and test it
 
 Power unplugged. Follow [the wiring guide](wiring.md) step by step, up to closing the lid.  
 Don't plug any servo in until that guide says so.
 
-### 29. Test the stop button first
+### 31. Test the stop button first
 
 Keep hands clear of both arms.  
 Plug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.  
 Don't run the arms until this works. After a stop the program stays stopped until you type `go`.
 
-### 30. Close the lid
+### 32. Close the lid
 
 Four M3 x 8 screws.  
 The arms swing about 60 mm past the ends of the base, so leave that space clear.
 
-### 31. Teach it and test it
+### 33. Teach it and test it
 
 Follow [the software guide](software.md#one-arm), one arm at a time.

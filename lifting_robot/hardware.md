@@ -25,7 +25,7 @@ A rough total is about $370 including filament. Prices were not checked shop by 
 | Red and black stranded wire, 1 mm² | 2 m each | 12 V and 6 V power |
 | Yellow stranded wire, 0.5 mm² | 2 m | Stop button, relay coil and lamp |
 | 6.3 mm insulated blade connector | 4 | Not needed if the relay's socket has leads |
-| 3-core servo cable, 0.5 mm² | 8 m | All four servo lines |
+| 3-core servo cable, 0.5 mm² | 8 m | All four servo lines. Each core up to 1.9 mm thick |
 
 How it all connects is in [the wiring guide](wiring.md).
 
@@ -41,14 +41,15 @@ How it all connects is in [the wiring guide](wiring.md).
 
 | Part | Count | Where |
 |------|-------|-------|
-| M3 x 8 **countersunk** (ISO 10642) | 32 | 14 per arm, 4 in the console lid |
-| M3 x 8 socket | 8 | Rail carriages |
+| M3 x 8 **countersunk** (ISO 10642) | 26 | 11 per arm, 4 in the console lid |
+| M3 x 8 socket | 16 | 8 for the rail carriages, 8 for the elbow caps |
 | M3 x 10 socket | 10 | Rails |
 | M3 x 12 socket | 16 | Big servos' horns |
 | M4 x 16 socket | 2 | Axle of each arm's second finger |
 | M4 x 20 socket | 8 | Arm to hub |
 | M5 x 35 socket, with nut and washers | 8 | Columns to the base |
-| M2 x 6 self-tapping | 8 | Big servos |
+| M2 x 8 self-tapping | 8 | Big servos |
+| M3 x 6 and M2 x 4 | 4 each | The middle screws of the servos' horns. Usually packed with the servos, so check before you order |
 | 4 x 16 mm countersunk wood screw | 11 | 8 in the board, 3 in the console |
 
 ## Base and supplies
@@ -58,6 +59,23 @@ How it all connects is in [the wiring guide](wiring.md).
 | 18 mm birch plywood, 480 x 610 mm or larger | 1 |
 | Screw-on rubber foot, 25 mm wide, 12 mm high, with its screw | 5 |
 | 8 mm spiral cable wrap | about 1 m |
-| PETG filament in six colors: ivory, red, brass, dark brown, cream, dark green | about 3 kg in all |
+| 5 mm spiral cable wrap, for the grip servos' loops | about 0.5 m |
+| 3 mm heat-shrink tube, for the solder joints | about 0.3 m |
+| PETG filament in six colors: ivory, red, brass, dark brown, cream, dark green | about 3.4 kg in all, plus supports |
 | Dark green paint or stain, and clear varnish | |
-| Two-part epoxy, heat-shrink tube, solder, adhesive cable clips, double-sided tape, light grease | |
+| Two-part epoxy, solder, adhesive cable clips, double-sided tape, light grease | |
+
+## Sizes the design uses
+
+If your part differs, change the design before you print. **Estimates** are not in any maker's figures that we found, so measure those first.
+
+| Part | From the maker | Estimates |
+|------|----------------|-----------|
+| ST3215 | Case 45.22 x 24.72 x 35 mm, shaft 10.11 mm from the end, horn 19.95 mm across ([Waveshare](https://docs.waveshare.com/ST3215_Servo)) | Horn's face 1.1 mm above the case, place of the two sockets, depth of the screw holes |
+| SC09 | Case 23.2 x 12.1 x 25.25 mm, shaft 3.95 mm across, M2 x 4 screw ([Feetech](https://files.seeedstudio.com/products/Feetech/SCS0009-Specifications.pdf), [Waveshare](https://www.waveshare.com/wiki/SC09_Servo)) | Ears 32.2 mm wide in all, place of the shaft, size of the horn, where the lead comes out |
+| MGN9 rail and MGN9C carriage | Every size, from [HIWIN's catalog](https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf). Other makers may differ a little | |
+| 6805-2RS bearing | 25 x 37 x 7 mm | |
+| Servo plug, Molex 5264, 3 pins | 9.9 x 3.9 mm ([RS](https://uk.rs-online.com/web/p/wire-housings-plugs/7979105)) | Stands 6 mm out of the socket |
+| Cables | | Every path and length. Real cable is stiffer than drawn |
+
+Each arm has 57 screws, nuts and washers, 20 printed parts, 3 plugs and 3 solder joints.

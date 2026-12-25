@@ -18,8 +18,8 @@ Do not mix parts, wiring or software between the two.
 - **Nothing has been printed or built.** It has only been checked in CAD and simulation.
 - Its [control software](software.md) has only run on simulated servos. `chess_robot` cannot drive these arms.
 - In simulation both arms reach all 64 squares and the 16 tray places. The open fingers keep about 2.9 mm from neighbouring pieces, and 1 mm inside their cover.
-- Estimated sag: the upper arm 0.67 mm and the forearm under 0.3 mm, against a 1 mm limit.
-- Not confirmed: the size of the small servo's shaft and horn, cable lengths, and the wiring.
+- Estimated sag: the upper arm 0.4 mm and the forearm 0.3 mm under their own load after ten years, against a 1 mm limit.
+- Not confirmed: some [servo sizes](hardware.md#sizes-the-design-uses), cable lengths, and the wiring.
 - Joint limits, which the software keeps: shoulder -52 to 115 degrees, elbow 0 to 150 degrees, lift 0 to 55 mm, grip 0 to 24 degrees. Past them an arm meets its own cable or gear cover.
 
 Have someone qualified check the design and the wiring before you use it.
@@ -30,7 +30,7 @@ Each arm swings flat on two bearings at the shoulder and two at the elbow (195 m
 A small servo drives a rack on a linear rail to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
 A stop button drops a relay that cuts power to every motor.
 
-![One forearm with its lift and gripper](images/lift_and_gripper.png)
+![One arm with its cables and screws, from four sides](images/arm.png)
 
 ## Build it
 
@@ -43,7 +43,7 @@ A stop button drops a relay that cuts power to every motor.
 ## Print it
 
 `print/` holds 18 plates for a 256 x 256 mm bed, one filament each, with walls, infill and supports already set.
-They total about 3 kg of PETG. On a smaller bed, use the single parts in `stl/`, which lie the right way up. The upper arm is the longest: it is 253 mm long and fits a 220 mm bed when turned about 60 degrees.
+They total about 3.4 kg of PETG. On a smaller bed, use the single parts in `stl/`, which lie the right way up. The upper arm is the longest: it is 253 mm long and fits a 220 mm bed when turned about 60 degrees.
 
 | Plates | Filament |
 |--------|----------|
@@ -57,7 +57,7 @@ They total about 3 kg of PETG. On a smaller bed, use the single parts in `stl/`,
 | 18, pieces | Red |
 
 - The board's letters and the trays' rings are the last two layers, from 12.0 mm up. Change filament there if you want them in a light color.
-- If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 60 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, spacers and pieces 100 %. The driven finger and the knights need supports.
+- If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 100 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, spacers and pieces 100 %. The driven finger, the elbow caps and the knights need supports.
 - With `stl/`, print both arms from the same files. How many of each: 1 per arm unless listed here.
 
 | File in `stl/` | Total |
