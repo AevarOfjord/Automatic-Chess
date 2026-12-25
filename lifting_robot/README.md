@@ -27,7 +27,7 @@ Have someone qualified check the design and the wiring before you use it.
 ## How it works
 
 Each arm swings flat on two bearings at the shoulder and two at the elbow (195 mm + 195 mm), so the motors never hold the arm's weight.
-A small servo drives a rack on a linear rail to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
+A small servo drives a rack on a printed slide to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
 A stop button drops a relay that cuts power to every motor.
 
 ![One arm with its cables and screws, from four sides](images/arm.png)
@@ -42,7 +42,9 @@ A stop button drops a relay that cuts power to every motor.
 
 ## Print it
 
-`print/` holds 18 plates for a 256 x 256 mm bed, one filament each, with walls, infill and supports already set.
+Start with `00_lift_slide_test`, which shows [which slide fits your printer](assembly.md#test-the-lift-slide).
+
+`print/` holds 18 more plates for a 256 x 256 mm bed, one filament each, with walls, infill and supports already set.
 They total about 3.4 kg of PETG. On a smaller bed, use the single parts in `stl/`, which lie the right way up. The upper arm is the longest: it is 253 mm long and fits a 220 mm bed when turned about 60 degrees.
 
 | Plates | Filament |
@@ -51,13 +53,13 @@ They total about 3.4 kg of PETG. On a smaller bed, use the single parts in `stl/
 | 05 and 06, light squares | Cream |
 | 07 and 08, console and trays | Dark green |
 | 09 to 11, first arm and console lid | Ivory |
-| 12 and 13, hubs, fingers, gears and inlays | Brass |
+| 12 and 13, hubs, fingers, gears, inlays and lift slides | Brass |
 | 14 to 16, second arm | Red |
 | 17, pieces | Ivory |
 | 18, pieces | Red |
 
 - The board's letters and the trays' rings are the last two layers, from 12.0 mm up. Change filament there if you want them in a light color.
-- If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 100 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, spacers and pieces 100 %. The driven finger, the elbow caps and the knights need supports.
+- If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 100 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, rails, carriages, spacers and pieces 100 %. The driven finger, the elbow caps and the knights need supports.
 - With `stl/`, print both arms from the same files. How many of each: 1 per arm unless listed here.
 
 | File in `stl/` | Total |
