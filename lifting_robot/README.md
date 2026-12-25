@@ -28,6 +28,7 @@ Have someone qualified check the design and the wiring before you use it.
 
 Each arm swings flat on two bearings at the shoulder and two at the elbow (195 mm + 195 mm), so the motors never hold the arm's weight.
 A small servo drives a rack on a printed slide to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
+A magnet in each piece and under each square pulls the piece toward the middle, with about 1 N (100 g). By calculation it should stop within about 1.5 mm of the center, from as far as 10 mm away.
 A stop button drops a relay that cuts power to every motor.
 
 ![One arm with its cables and screws, from four sides](images/arm.png)
@@ -58,6 +59,7 @@ They total about 3.4 kg of PETG. On a smaller bed, use the single parts in `stl/
 | 17, pieces | Ivory |
 | 18, pieces | Red |
 
+- Plates 17 and 18, the pieces, need a pause at 2.8 mm to [put the magnets in](assembly.md#print-the-magnets-into-the-pieces). The files don't have it.
 - The board's letters and the trays' rings are the last two layers, from 12.0 mm up. Change filament there if you want them in a light color.
 - If your slicer drops the settings, use 0.2 mm layers and at least 4 walls and 30 % infill for arm parts. The **upper arm needs 6 walls and 100 % infill**, or it sags too much. The hub needs 5 walls and 60 % infill, the fingers 60 %, the lift gears, rails, carriages, spacers and pieces 100 %. The driven finger, the elbow caps and the knights need supports.
 - With `stl/`, print both arms from the same files. How many of each: 1 per arm unless listed here.

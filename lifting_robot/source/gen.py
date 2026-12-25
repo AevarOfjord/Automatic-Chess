@@ -846,6 +846,17 @@ part "Base board" {{
   cable_holes = hole(board.top, at: [[-12.5, -{YB}], [12.5, {YB}]], d: 16)
 {F("top", "[0, 0, 0]")}{FS("foot", [f"[{x}, {y}, -30]" for x, y in ((-200, -265), (200, -265), (-200, 265), (200, 265), (0, 0))], "[0, 0, -1]")}}}''')
 # Four quarters, drawn as their own player sees them: the near half, left and right
+MD, MT = 6, 2    # every magnet: across, thick
+w("magnet.part.txt", f'''
+partdown 2
+part "Magnet, 6 x 2 mm" {{
+  material "Neodymium N42" (density: 7500 kg/m3)
+  color "#c9ccd2"
+  bought
+  designation "Neodymium disc magnet, N42, 6 x 2 mm"
+  sketch plan on xy {{ disc = circle(d: {MD}) }}
+  disc = extrude(plan, {MT}, down: true)
+{F("top", "[0, 0, 0]")}}}''')
 def light(x, y): return (round((x+122.5)/SQ) + round((y+122.5)/SQ)) % 2 == 1
 for who, files, ranks in (("ivory", "abcdefgh", "1234"), ("red", "hgfedcba", "8765")):
     for nm, sx in (("left", -1), ("right", 1)):
@@ -853,6 +864,7 @@ for who, files, ranks in (("ivory", "abcdefgh", "1234"), ("red", "hgfedcba", "87
         marks = [f'text("{files[i]}", height: 5.5, at: [{x:g}, -148.4], align: center)' for i, x in enumerate(c) if x*sx > 0] + [f'text("{ranks[j]}", height: 5.5, at: [{sx*146:g}, {y-2.75:g}], align: center)' for j, y in enumerate(c[:4])]
         scr = [p for p in lt if (abs(p[0]), abs(p[1])) in ((17.5, 52.5), (122.5, 87.5), (52.5, 17.5), (87.5, 122.5), (17.5, 17.5), (122.5, 122.5))]
         scr = [min(lt, key=lambda p: abs(p[0])+abs(p[1])), max(lt, key=lambda p: abs(p[0])+abs(p[1]))]
+        scr = [(x + (10 if x < 0 else -10), y + 10) for x, y in scr]   # beside the square's magnet
         w(f"board_{who}_{nm}.part.txt", f'''
 partdown 2
 part "Board quarter, {who} {nm}" {{
@@ -871,11 +883,14 @@ part "Board quarter, {who} {nm}" {{
   screws = cut(screws_plan, depth: 10)
   sketch heads_plan on xy(-2) {{ heads = repeat(circle(d: 8), at: {pts(scr)}) }}
   heads = cut(heads_plan, depth: 2, draft: 40 deg)
+  // A magnet goes up into each square from below, 2.4 mm under the playing surface. The base board then closes the holes
+  sketch magnets_plan on xy(-2.4) {{ magnets = repeat(circle(d: {MD+.2:g}), at: {pts(sq4)}) }}
+  magnets = cut(magnets_plan, depth: 10)
   // Raised by two layers: change filament there for the light color
   sketch marks_plan on xy {{ marks = {" + ".join(marks)} }}
   marks = extrude(marks_plan, 0.4)
   color marks "#ead7ae"
-{F("middle", "[0, 0, 0]")}{F("print_bed", f"[{sx*76}, -76, -12]", "[0, 0, -1]")}}}''')
+{F("middle", "[0, 0, 0]")}{FS("magnet", [f"[{x:g}, {y:g}, -2.4]" for x, y in sq4])}{F("print_bed", f"[{sx*76}, -76, -12]", "[0, 0, -1]")}}}''')
 w("tile.part.txt", f'''
 partdown 2
 part "Light square" {{
@@ -900,7 +915,10 @@ part "Capture tray" {{
   sketch rings_plan on xy {{ rings = repeat(circle(d: 28) - circle(d: 26), at: {pts(slots)}) }}
   rings = extrude(rings_plan, 0.4)
   color rings "{BR}"
-{F("top", "[0, 0, 0]")}}}''')
+  // The same magnets as the board's, put in from below
+  sketch magnets_plan on xy(-2.4) {{ magnets = repeat(circle(d: {MD+.2:g}), at: {pts(slots)}) }}
+  magnets = cut(magnets_plan, depth: 10)
+{F("top", "[0, 0, 0]")}{FS("magnet", [f"[{x:g}, {y:g}, -2.4]" for x, y in slots])}}}''')
 LID = [(x, y) for x in (-310.5, -243.5) for y in (-96.5, 96.5)]
 w("console.part.txt", f'''
 partdown 2
@@ -1059,6 +1077,7 @@ extra = {
  "queen": "  // Points of the crown\n  sketch notch_plan on xy(31) { notches = spin(circle(d: 3.6, center: [8.8, 0]), count: 8) }\n  notches = cut(notch_plan, depth: 3)\n",
  "king": "  // A cross on each side of the crown\n  sketch cross_plan on xz { cross = rect(1.6, 6, center: [0, 25.4]) + rect(4.4, 1.6, center: [0, 26.4]) }\n  cross = cut(cross_plan, depth: 30, both: true)\n",
 }
+MZ = 0.6   # plastic under a piece's magnet
 extra["king"] = "  // A cross on top of the crown's rim, seen from the front and back\n  sketch cross_plan on xz(8) { cross = rect(1.8, 6.4, center: [0, 25.6]) + rect(4.8, 1.8, center: [0, 26.6]) }\n  cross = extrude(cross_plan, 16, down: true)\n"
 for side, colr in (("ivory", "#f3ecda"), ("red", "#9c2a26")):
     for n, p in prof.items():
@@ -1068,11 +1087,11 @@ part "{n.capitalize()}, {side}" {{
   material "PETG"
   color "{colr}"
   made by print(walls: 3, infill: 100)
-  or made by turn, material "Boxwood" (density: 900 kg/m3)
   // Every piece is 45 high and ends in the same 10 mm knob, so one grip fits all of them
-  sketch half on xz {{ half = path({p}, arc([0, 45.3301], center: [0, 40.3301], way: ccw)) }}
+  // The hollow in the foot is a closed pocket for the magnet. Pause the print at {MZ+MT+.2:g} mm, drop it in, and carry on. Its roof slopes, so it needs no support
+  sketch half on xz {{ half = path({p}, arc([0, 45.3301], center: [0, 40.3301], way: ccw)) - polygon([[-1, {MZ}], [{MD/2+.1:g}, {MZ}], [{MD/2+.1:g}, {MZ+MT+.2:g}], [0.4, {MZ+MT+.2+MD/2-.3:g}], [-1, {MZ+MT+.2+MD/2-.3:g}]]) }}
   body = revolve(half, axis: y)
-{extra.get(n, "")}{F("seat", "[0, 0, 0]")}}}''')
+{extra.get(n, "")}{F("seat", "[0, 0, 0]")}{F("magnet_at", f"[0, 0, {MZ+MT}]")}}}''')
 
 def main():
     m = ['partdown 2', 'assembly "Two-arm chess robot" {', '  use table = part("table.part")', *[f'  use board_{s}_{n} = part("board_{s}_{n}.part")' for s in ("ivory", "red") for n in ("left", "right")], '  use tiles = part("tile.part", copies: 32)', '  use trays = part("tray.part", copies: 4)', *[f'  use {n} = part("{n}.part")' for n in ("console", "console_lid", "buck", "relay", "lamp", "fuse", "socket")], '  use live_12v = part("lever_3.part")', '  use switched_12v = part("lever_5.part")', '  use minus = part("lever_5.part")', '  use adapters = part("adapter.part", copies: 2)', '  use feet = part("foot.part", copies: 5)', '  use lid_screws = part("m3_flat.part", copies: 4)', '  use stop_button = part("stop_button.part")',
@@ -1095,15 +1114,24 @@ def main():
         a = f'{("ivory", "red")[i//4]}_arm.bolts[{i%4}]'
         for n, z in (("washers", -25), ("nuts", -26)): m.append(f"  joint {n}_{i} = fixed({a}.seat, {n}[{i}].seat, same_way: true, offset_a: place(origin: [0, 0, {z}], z: [0, 0, 1]))")
         m.append(f"  fit nut_thread_{i} = threaded({a}, nuts[{i}])")
-    m.append('  // The pieces stand loose on their squares')
+    m.append('  // A magnet under each square and tray slot, all the same way up')
+    m.append('  use square_magnets = part("magnet.part", copies: 64)'); m.append('  use tray_magnets = part("magnet.part", copies: 32)')
+    for q, (s, n) in enumerate((s, n) for s in ("ivory", "red") for n in ("left", "right")):
+        for i in range(16): m.append(f"  joint square_magnet_{q*16+i} = fixed(board_{s}_{n}.magnet_{i}, square_magnets[{q*16+i}].top, same_way: true)")
+    for q in range(4):
+        for i in range(8): m.append(f"  joint tray_magnet_{q*8+i} = fixed(trays[{q}].magnet_{i}, tray_magnets[{q*8+i}].top, same_way: true)")
+    m.append('  // The pieces stand loose on their squares, each with a magnet sealed in its foot')
     back = "rook knight bishop queen king bishop knight rook".split(); cnt = {}
     for side, yb, yp, x in (("ivory", c[0], c[1], "[1, 0, 0]"), ("red", c[7], c[6], "[-1, 0, 0]")):
         for n, k in (("king",1),("queen",2),("rook",2),("bishop",2),("knight",2),("pawn",8)): m.append(f'  use {side}_{n} = part("{n}_{side}.part", copies: {k})' if k > 1 else f'  use {side}_{n} = part("{n}_{side}.part")')
+        m.append(f'  use {side}_magnets = part("magnet.part", copies: 17)')
         lst = [(n, c[i], yb) for i, n in enumerate(back)] + [("pawn", c[i], yp) for i in range(8)] + [("queen", (-206.5 if side == "ivory" else 206.5), -122.5 if side == "ivory" else 122.5)]
         for n, px, py in lst:
             k = cnt.get((side,n), 0); cnt[side,n] = k+1
             ref = f"{side}_{n}" + ("" if n == "king" else f"[{k}]")
             at(f"{side}_{n}_{k}_at", f"{ref}.seat", f"[{px:g}, {py:g}, 0]", x)
+            j = cnt.get(side, 0); cnt[side] = j+1
+            m.append(f"  joint {side}_magnet_{j} = fixed({ref}.magnet_at, {side}_magnets[{j}].top, same_way: true)")
     m.append("  fit lid_threads = threaded(lid_screws, console)")
     m.append("}")
     from math import isfinite
@@ -1173,6 +1201,7 @@ def held(g):
 allp = [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")]
 piece = [{"cylinder": [22, 4.6], "at": [0, 0, 2.3]}, {"cylinder": [12, 24], "at": [0, 0, 16]}, {"cylinder": [5, 10], "at": [0, 0, 32]}, {"ball": 10, "at": [0, 0, 40.3]}]
 one = Play(); one.t = .2; one.move("ivory", at_("e2"), at_("e4"), button="Move the pawn"); one.t += .6; one.move("ivory", at_("e4"), at_("e2"), button="Take it back")
+off = Play(); off.t = .2; off.move("ivory", at_("e2"), (at_("e4")[0] + 5, at_("e4")[1]), button="Put it down 5 mm off")
 J = {f"{a}_arm.{j}": {"sound": "motor"} for a in ("ivory", "red") for j in ("shoulder","elbow","lift","grip")}
 def tip(s):
     pr = lambda pts, h, z: {"prism": [[x, -s*y] for x, y in pts], "width": h, "at": [0, 0, z], "turn": [90, 0, 0]}
@@ -1180,15 +1209,18 @@ def tip(s):
     return [bx(-4, 4, -6, 2, -23, -8), bx(-4, 16, -2.5, 6.2, -34, -30.3), bx(-4, 16, -2.5, 3.7, -30.3, -23),
             pr([(-4, 3.7), (2.4, 3.7), (-3.4, 8.4), (-4, 8.4)], 7.3, -26.65), pr([(16, 3.7), (9.6, 3.7), (15.4, 8.4), (16, 8.4)], 7.3, -26.65)]
 w_json("try_it.tab.txt", {"title": "Try it", "show": "world", "format": "3.155", "physics": 8, "result": "simulated",
- "about": "Both arms play the shortest possible game, 1.f3 e5 2.g4 Qh4 mate. The physics moves the pieces, which are held only by the fingers. The moves are scripted: no chess program is running here.",
+ "about": "Both arms play the shortest possible game, 1.f3 e5 2.g4 Qh4 mate. The physics moves the pieces, which are held only by the fingers and centered by magnets. The moves are scripted: no chess program is running here.",
  "place": "dining_table",
  "design": {"fixed": True, "loose": allp, "standIns": {f"{a}_arm.finger_{f}": tip(s) for a in ("ivory", "red") for f, s in (("a", 1), ("b", -1))} | {n: piece for n in allp}},
  "joints": J,
+ # a scene takes 120 magnets, so of the tray slots only the three that the scenes use
+ "magnets": {n: {} for n in ("square_magnets", "ivory_magnets", "red_magnets", "tray_magnets[0]", "tray_magnets[11]", "tray_magnets[31]")},
  "camera": {"from": [38, 34], "at": [0, 0, 70], "span": 800},
  "scenes": [
   {"title": "Shortest game", "seconds": round(mate.t + 1, 1), "expect": ["red_queen[0] on board_ivory_right", "ivory_pawn[6] on board_ivory_right"], "steps": held(mate)},
   {"title": "A capture", "seconds": round(take.t + 1, 1), "expect": ["red_pawn[3] on trays"], "steps": held(take)},
-  {"title": "One move", "seconds": round(one.t + .5, 1), "expect": ["ivory_pawn[4] on board_ivory_right"], "camera": {"from": [-60, 20], "at": [20, -60, 95], "span": 330}, "steps": held(one)}]})
+  {"title": "One move", "seconds": round(one.t + .5, 1), "expect": ["ivory_pawn[4] on board_ivory_right"], "camera": {"from": [-60, 20], "at": [20, -60, 95], "span": 330}, "steps": held(one)},
+  {"title": "Magnets center a piece", "seconds": round(off.t + .5, 1), "expect": ["ivory_pawn[4] on board_ivory_right"], "camera": {"from": [-60, 20], "at": [20, -40, 95], "span": 330}, "steps": held(off)}]})
 print("game", round(mate.t, 1), round(take.t, 1))
 
 # ---------------------------------------------------------------- Build it
@@ -1215,10 +1247,12 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"name": "Two-part epoxy, heat-shrink tube, solder, adhesive cable clips, double-sided tape, light grease"}],
  "tools": ["3D printer with a bed of at least 220 x 220 mm", "Saw, or a store that cuts plywood", "Drill with 2.5, 4, 5.5, 8 and 16 mm bits", "Hex keys: 2, 2.5, 3 and 4 mm", "Small Phillips screwdriver", "8 mm wrench", "Soldering iron", "Multimeter"],
  "inputs": ["table.thick = 18 mm"],
- "flexible": [f"{a}_arm.{n}" for a in ("ivory", "red") for n in (*CABLES, "lead_loop", "hose_shoulder", "hose_elbow")],
+ "flexible": [f"{a}_arm.{n}" for a in ("ivory", "red") for n in (*CABLES, "lead_loop", "hose_shoulder", "hose_elbow")] + ["ivory_magnets", "red_magnets"],
  "before": [
   {"title": "Test the lift slide", "note": "Print the lift slide's test plate: one rail, and three carriages marked with one, two and three dots. Their gaps are 0.10, 0.15 and 0.20 mm.\nWith a trace of grease, slide each one 100 times. Keep the tightest that still slides freely, and set its gap in the Lift carriage before you print the rest.\nIf none runs well, buy two 100 mm MGN9 rails with MGN9C carriages. They fit the same holes."},
   {"title": "Check one servo against the prints", "note": "Print one elbow cap, one servo plate and the hub first.\nTry each on its servo. The big servo should slide in by hand, and its horn's four holes should meet the hub's.\nIf they don't, measure the servo and change the design before you print the rest."},
+  {"title": "Mark the magnets", "note": "All 130 must face the same way up. Keep them in one stack, mark its top end with a pen, and take each magnet off with that end up.\nKeep loose magnets away from children and pets: swallowed magnets can pull together inside the body and kill. This is not a child's toy."},
+  {"title": "Print the magnets into the pieces", "note": "Set a pause at 2.8 mm in your slicer, when the pockets are still open.\nPut one magnet in each pocket, marked end up, with a tiny drop of glue so the nozzle can't lift it. Then carry on: the next layers seal it in.\nTry one pawn first. Hold it over a loose magnet that lies marked end up: it should pull, not push."},
   {"title": "Number the servos and center them", "note": "Connect one servo at a time to a servo adapter and use the maker's software.\nBig servos take 12 V. Small servos take 6 V, never 12 V.\nBig servos: ivory shoulder 1, ivory elbow 2, red shoulder 3, red elbow 4.\nSmall servos: ivory lift 1, ivory grip 2, red lift 3, red grip 4.\nMove each to the middle of its travel, and label it."},
   {"title": "Glue on the small servos' horns", "note": "Unscrew the round white horns from the four small servos.\nEpoxy one into the recess of each driven finger and each lift gear, and let it set.\nKeep the glue out of the toothed middle."}],
  "making": [{"parts": ["table.part"], "steps": [
@@ -1231,9 +1265,10 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"title": "Fasten the hub to the servo", "note": "The horn's own middle screw goes in first.\nLower the brass hub through the bearings onto the horn. It should stop about 0.1 mm above it, so the screws pull it down.\nFour M3 x 12 screws, down the four deep holes.", "moves": [add("middle_screws[0]", "horn_shoulder", "+z", by="screw"), add("hub", "column", "+z"), add([f"horn_screws[{i}]" for i in range(4)], "hub", "+z", by="screw")]},
   {"title": "Bolt the column to the base", "note": "Put the prop under the servo, and feed the servo's lead down through the 16 mm hole.\nFour M5 x 35 bolts, with washers and nuts under the board.", "moves": [add("servo_prop", "column", "-z"), {"add": "table", "on": A_+"column", "from": "-z"}, add("bolts", "column", "+z", by="screw"), {"add": [f"washers[{i}]" for i in range(4)], "on": "table", "from": "-z"}, {"add": [f"nuts[{i}]" for i in range(4)], "on": "table", "from": "-z", "by": "screw"}]},
   {"title": "Screw on the rubber feet", "note": "One near each corner and one in the middle.", "moves": [{"add": "feet", "on": "table", "from": "-z", "by": "screw"}]},
+  {"title": "Glue in the board's magnets", "note": "Turn the four quarters and four trays over. Push one magnet to the bottom of every hole with a pencil, on a drop of epoxy.\nThe marked end goes in first, so that it faces up once the board is turned back.\nCheck each with a finished piece from above before the glue sets.", "moves": [*[{"add": [f"square_magnets[{q*16+i}]" for i in range(16)], "on": b, "from": "-z"} for q, b in enumerate(("board_ivory_left", "board_ivory_right", "board_red_left", "board_red_right"))], *[{"add": [f"tray_magnets[{q*8+i}]" for i in range(8)], "on": f"trays[{q}]", "from": "-z"} for q in range(4)]]},
   {"title": "Screw down the chessboard", "note": "Set the four quarters midway between the columns, with a1 at the ivory arm's left.\nTwo wood screws in each, inside the pockets.", "moves": [{"add": ["board_ivory_left", "board_ivory_right", "board_red_left", "board_red_right"], "on": "table", "from": "+z"}]},
   {"title": "Add the light squares and trays", "note": "A small piece of double-sided tape under each.", "moves": [{"add": "tiles", "on": "board_ivory_left", "from": "+z"}, {"add": "trays", "on": "table", "from": "+z"}]},
-  {"title": "Try the pieces on the board", "note": "Each should stand flat inside its square. One spare queen for each side stands in a tray.\nThen put them all away until the arms are tested.", "moves": [{"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")], "on": "board_ivory_left", "from": "+z"}]},
+  {"title": "Try the pieces on the board", "note": "Each should stand flat, and slide to the middle when you let go of it near there. If one jumps away, its magnet is upside down: print that piece again.\nOne spare queen for each side stands in a tray.\nThen put them all away until the arms are tested.", "moves": [{"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")] + ["ivory_magnets", "red_magnets"], "on": "board_ivory_left", "from": "+z"}]},
   {"title": "Dock the console to the board", "note": "Butt it against the left edge, with its tongue under the board.\nThree wood screws from below.", "moves": [{"add": "console", "on": "table", "from": "-x"}]},
   {"title": "Tape in the electronics", "note": "Two servo adapters, the 6 V converter, the relay, the fuse holder and three lever connectors, as shown.\nThe power socket goes in the back panel.", "moves": [{"add": ["adapters", "buck", "relay", "fuse", "minus", "switched_12v", "live_12v"], "on": "console", "from": "+z"}, {"add": "socket", "on": "console", "from": "+y"}]},
   {"title": "Fit the elbow servo", "note": "Drop a big servo into the upper arm, shaft down.\nFrom below, drive two M2 x 8 screws into it, then push on its horn.", "moves": [add("servo_elbow", "upper", "+z"), add("horn_elbow", "servo_elbow", "-z", by="press"), add(["servo_screws[2]", "servo_screws[3]"], "upper", "-z", by="screw")]},
@@ -1268,7 +1303,7 @@ adp = lambda i, s: [f"adapters[{i}]", -20.5, 11.5 if s == "+" else 6.5, 9]
 bk = lambda e, s: ["buck", -22 if e == "in" else 22, 3 if s == "+" else -3, 10]
 port = lambda i, k: [f"adapters[{i}]", 17.5, 8 if k else -8, 12]
 C3 = [RED, BLK, WHT]
-w_json("wire_it.tab.txt", {"title": "Wire it", "about": "Every wire, one at a time, with the checks before first power", "show": "build", "format": "3.155",
+w_json("wire_it.tab.txt", {"title": "Wire it", "about": "Every wire, one at a time, with the checks before first power", "show": "build", "format": "3.155", "flexible": ["ivory_magnets", "red_magnets", "square_magnets", "tray_magnets"],
  "tools": ["Wire stripper", "Small screwdriver", "Crimp tool for blade connectors", "Soldering iron", "Multimeter"],
  "before": [
   {"title": "Read this before you start", "note": "Keep the power supply out of the wall until a step says otherwise.\nHave someone who knows electronics check your wiring before first power.\nTerminals on your boards may sit elsewhere than shown here. Go by the words printed on them."},
@@ -1287,7 +1322,7 @@ w_json("wire_it.tab.txt", {"title": "Wire it", "about": "Every wire, one at a ti
   {"title": "Check it with the power off", "note": "Pull every wire gently.\nWith the multimeter on beep: no beep between the red-taped and black connectors, or between + and - on either adapter.\nAcross the stop button's two contacts: a beep when released, none when pressed.", "show": ["stop_button", "adapters", "minus", "switched_12v"]},
   {"title": "First power, with no servos", "note": "Plug in the supply. The relay clicks and the lamp lights.\nMeasure 12 V on the first adapter, and 6.0 V on the second, with + and - the right way round.\nPress stop: the lamp goes out and both adapters fall to 0 V.\nIf anything differs, unplug it and stop here.", "show": ["lamp", "stop_button", "adapters"]},
   {"title": "Make the four servo lines", "note": "Unplug the supply.\nCut a servo lead in half and solder 3-core cable between the halves. Cover each joint with heat-shrink.\nJoin each pin to the same pin at the other end. Check with the multimeter, and don't trust the colors.\nBig line: shoulder, then elbow. Small line: lift, then grip. Label both ends of each.", "show": ["adapters"]},
-  {"title": "Plug in the ivory arm's lines", "note": "The lines run under the base board from the hole below the arm.\nBig line to the 12 V adapter. Small line to the 6 V adapter.\nMatch the three letters on the plug's side to those on the board.\nIf a board has only one free socket, chain the arms' lines together.", "moves": [{"add": "table", "on": "console", "from": "+x"}, {"add": [*[f"board_{s}_{n}" for s in ("ivory", "red") for n in ("left", "right")], "tiles", "trays"], "on": "table", "from": "+z"}, {"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")], "on": "board_ivory_left", "from": "+z"}, {"add": "ivory_arm", "on": "table", "from": "+z"}, {"add": [*[f"washers[{i}]" for i in range(0, 4)], *[f"nuts[{i}]" for i in range(0, 4)]], "on": "table", "from": "-z"}, {"add": "feet", "on": "table", "from": "-z"}], "wires": [{"color": C3, "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -227.6, -36], "via": [[-14, -224, -38.5], [-20, -170, -36.5], [-150, -60, -36], [-215, -29, -33.5], [-241.5, -29, -33], [-241.5, -34, -16]], "to": port(0, 0)}, {"color": [ORG, BLK, WHT], "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -222.4, -36], "via": [[-12, -218, -38.5], [-10, -170, -36.5], [-150, -50, -36], [-215, -23, -33.5], [-241, -23, -33]], "to": port(1, 0)}]},
+  {"title": "Plug in the ivory arm's lines", "note": "The lines run under the base board from the hole below the arm.\nBig line to the 12 V adapter. Small line to the 6 V adapter.\nMatch the three letters on the plug's side to those on the board.\nIf a board has only one free socket, chain the arms' lines together.", "moves": [{"add": "table", "on": "console", "from": "+x"}, {"add": [*[f"board_{s}_{n}" for s in ("ivory", "red") for n in ("left", "right")], "tiles", "trays", "square_magnets", "tray_magnets"], "on": "table", "from": "+z", "by": "press"}, {"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")] + ["ivory_magnets", "red_magnets"], "on": "board_ivory_left", "from": "+z", "by": "press"}, {"add": "ivory_arm", "on": "table", "from": "+z"}, {"add": [*[f"washers[{i}]" for i in range(0, 4)], *[f"nuts[{i}]" for i in range(0, 4)]], "on": "table", "from": "-z"}, {"add": "feet", "on": "table", "from": "-z"}], "wires": [{"color": C3, "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -227.6, -36], "via": [[-14, -224, -38.5], [-20, -170, -36.5], [-150, -60, -36], [-215, -29, -33.5], [-241.5, -29, -33], [-241.5, -34, -16]], "to": port(0, 0)}, {"color": [ORG, BLK, WHT], "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -222.4, -36], "via": [[-12, -218, -38.5], [-10, -170, -36.5], [-150, -50, -36], [-215, -23, -33.5], [-241, -23, -33]], "to": port(1, 0)}]},
   {"title": "Plug in the red arm's lines", "note": "The same again, through the other opening.\nHold the cables to the board with adhesive clips, clear of the feet.", "moves": [{"add": "red_arm", "on": "table", "from": "+z"}, {"add": [*[f"washers[{i}]" for i in range(4, 8)], *[f"nuts[{i}]" for i in range(4, 8)]], "on": "table", "from": "-z"}], "wires": [{"color": C3, "d": 1.3, "ends": ["attached", "plug"], "from": [12.5, 227.6, -36], "via": [[11, 224, -38.5], [-4, 170, -36.5], [-150, 50, -36], [-215, 23, -33.5], [-241, 23, -33]], "to": port(0, 1)}, {"color": [ORG, BLK, WHT], "d": 1.3, "ends": ["attached", "plug"], "from": [12.5, 222.4, -36], "via": [[10, 218, -38.5], [-14, 170, -36.5], [-150, 60, -36], [-215, 29, -33.5], [-241, 29, -33]], "to": port(1, 1)}]},
   {"title": "Connect the computer", "note": "On each adapter, move the little jumper cap to B, for USB.\nOne USB-C lead from each goes out of the back slot to the computer.", "wires": [{"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[0]", -21, -8, 6], "to": [-259, 135, -8]}, {"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[1]", -21, -8, 6], "to": [-254, 135, -8]}]},
   {"title": "Test one arm, then stop it", "note": "Keep hands clear. Every servo needs its own number first, set in Build it.\nPlug in and check that the maker's software finds servos 1 to 4 on each adapter.\nPress stop: both arms must go limp.\nThe supply gives 6 A and one jammed big servo can take 2.7 A, so the program must limit their torque.", "show": ["stop_button", "lamp"]},
@@ -1314,7 +1349,7 @@ GUESS = "orange"
 PRINTED = ["column","upper","forearm","head","elbow_cap","gear_cover","face_plate","gripper_cover","rack_guard","hub","inlay","plug","servo_plate","joint_cover","finger_a","finger_b","pinion","servo_prop","spacer_shoulder","spacer_elbow","rail","carriage"]
 SCREWS = ["bolts","arm_screws","horn_screws","rail_screws","cap_screws","carriage_screws","flat_screws","axle","servo_screws","small_screws","middle_screws"]
 BIGL, SMALLL = ["line_big_in","line_big_1","line_big_2"], ["line_small_1","line_small_2","line_small_3","lead_lift","lead_grip_1","lead_grip_2","lead_grip_3"]
-OTHERS = ["red_arm","table","board_ivory_left","board_ivory_right","board_red_left","board_red_right","tiles","trays","console","console_lid","buck","relay","lamp","fuse","socket","live_12v","switched_12v","minus","adapters","feet","lid_screws","stop_button"] + [f"{s_}_{n}" for s_ in ("ivory","red") for n in prof] + [f"{n}[{i}]" for n in ("washers","nuts") for i in range(4, 8)]
+OTHERS = ["red_arm","table","board_ivory_left","board_ivory_right","board_red_left","board_red_right","tiles","trays","square_magnets","tray_magnets","ivory_magnets","red_magnets","console","console_lid","buck","relay","lamp","fuse","socket","live_12v","switched_12v","minus","adapters","feet","lid_screws","stop_button"] + [f"{s_}_{n}" for s_ in ("ivory","red") for n in prof] + [f"{n}[{i}]" for n in ("washers","nuts") for i in range(4, 8)]
 def look_(body, v):   # a viewing direction, in a link's own axes
     a_, b_ = wp(body, v), wp(body, (0, 0, 0)); f_ = lambda q: float(q.split()[0]); return [round(f_(p) - f_(q), 3) for p, q in zip(a_, b_)]
 g = True; WIDE = [0.35, -1, 0.45]

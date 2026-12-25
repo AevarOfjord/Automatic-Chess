@@ -3,7 +3,7 @@
 Everything to buy for both arms, the board and the console. Printed parts are in the [README](README.md#print-it).
 
 Before you order everything, buy one ST3215 and one SC09 and [try them in the prints](assembly.md#check-one-servo-against-the-prints).
-A rough total is about $345 including filament. Prices were not checked shop by shop.
+A rough total is about $365 including filament. Prices were not checked shop by shop.
 
 ## Motors and electronics
 
@@ -34,6 +34,7 @@ How it all connects is in [the wiring guide](wiring.md).
 | Part | Count | Notes |
 |------|-------|-------|
 | Bearing 6805-2RS, 25 x 37 x 7 mm | 8 | |
+| Neodymium disc magnet, 6 x 2 mm, N42 | 130 | One in each of the 34 pieces, 64 squares and 32 tray slots. A pack of 150 was [$18.29](https://totalelement.com/products/6mm-x-2mm-neodymium-rare-earth-permanent-disc-magnets-n42-150-pack) in December 2026. Dangerous if swallowed |
 
 The lift's rail and carriage are printed. If they don't slide well in [the first test](assembly.md#test-the-lift-slide), buy two 100 mm MGN9 rails with MGN9C carriages instead, about $10 to $20 each, plus eight M3 x 8 socket screws. They fit the same holes, so nothing else needs printing again. The printed slide has some play, estimated at up to 0.5 mm at the fingertips. Keep a bought carriage on its rail, or its balls fall out.
 
