@@ -17,10 +17,17 @@ A rough total is about $370 including filament. Prices were not checked shop by 
 | 22 mm latching mushroom stop button, **normally closed** | 1 | In the relay's coil line |
 | 12 V indicator lamp, 6 mm hole | 1 | |
 | 12 V, 6 A power supply with a 5.5 x 2.1 mm plug | 1 | |
-| Panel socket, 5.5 x 2.1 mm | 1 | |
-| Fuse holder with a 7.5 A blade fuse | 1 | |
-| Small USB hub and two USB-C leads | 1 | |
+| Panel socket, 5.5 x 2.1 mm | 1 | For an 8 mm hole |
+| Inline fuse holder with a 7.5 A blade fuse | 1 | Up to 36 x 14 x 14 mm |
+| Lever connector, 3-way | 1 | Wago 221-413 or alike |
+| Lever connector, 5-way | 2 | Wago 221-415 or alike |
+| USB-C lead, to the computer | 2 | |
+| Red and black stranded wire, 1 mm² | 2 m each | 12 V and 6 V power |
+| Yellow stranded wire, 0.5 mm² | 2 m | Stop button, relay coil and lamp |
+| 6.3 mm insulated blade connector | 4 | Not needed if the relay's socket has leads |
 | 3-core servo cable, 0.5 mm² | 8 m | All four servo lines |
+
+How it all connects is in [the wiring guide](wiring.md).
 
 ## Moving parts
 
