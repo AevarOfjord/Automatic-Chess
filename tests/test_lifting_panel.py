@@ -258,8 +258,12 @@ class PanelGameTest(unittest.TestCase):
         self.assertTrue(any("power switch on" in text for text in self.said))
 
     def test_lost_buttons_stop_the_arms(self) -> None:
-        self.at = {1: lambda: setattr(self.port, "dead", True)}
-        with mock.patch.object(panel, "LOST_S", 0.05), mock.patch.object(panel, "BEAT_S", 0.01):
+        def unplug() -> None:
+            self.port.dead = True
+            time.sleep(1.0)
+
+        self.at = {1: unplug}
+        with mock.patch.object(panel, "LOST_S", 0.5), mock.patch.object(panel, "BEAT_S", 0.05):
             with self.assertRaises(PanelLost):
                 self.run_with(self.begin, games=1, max_moves=2)
         self.assertFalse(self.robot.started)
