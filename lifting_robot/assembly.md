@@ -37,6 +37,19 @@ Measure these first. They are [estimates](hardware.md#sizes-the-design-uses), no
 - ST3215: how far the horn's face stands above the case. The design has 1.1 mm.
 - SC09: the width over its two ears, 32.2 mm in the design, and how far the shaft is from the case's end.
 
+### Mark the magnets
+
+All 130 must face the same way up. Keep them in one stack, mark its top end with a pen, and take each magnet off with that end up.  
+**Keep loose magnets away from children and pets.** Swallowed magnets can pull together inside the body, which [can cause serious injury or death](https://www.cpsc.gov/Warnings/2026/CPSC-Warns-Consumers-to-Stop-Using-Magnetic-Chess-Games-Immediately-Due-to-Risk-of-Serious-Injury-or-Death-from-Magnet-Ingestion-Violates-Mandatory-Standard-for-Toys). This is not a child's toy. Throw away any piece that cracks, with its magnet.
+
+### Print the magnets into the pieces
+
+Do this for plates 17 and 18, or `stl/pawn.stl` and the other pieces.  
+Set a pause at 2.8 mm in your slicer, when the pockets are still open. The files don't have it.  
+Put one magnet in each pocket, marked end up, with a tiny drop of glue so the nozzle can't lift it. Then carry on: the next layers seal it in.  
+Keep the print bed at 75 °C or less, because these magnets weaken above 80 °C.  
+Try one pawn first. Hold it over a loose magnet that lies marked end up: it should pull, not push.
+
 ### Number the servos and center them
 
 Connect one servo at a time to a servo adapter, with the adapter's jumper on B. [Install the program](software.md#install) first.  
@@ -98,146 +111,153 @@ Four M5 x 35 bolts, with washers and nuts under the board.
 
 One near each corner and one in the middle.
 
-### 6. Screw down the chessboard
+### 6. Glue in the board's magnets
+
+Turn the four quarters and four trays over. Push one magnet to the bottom of every hole with a pencil, on a drop of epoxy.  
+The marked end goes in first, so that it faces up once the board is turned back.  
+Check each with a finished piece from above before the glue sets.
+
+### 7. Screw down the chessboard
 
 Set the four quarters midway between the columns, with a1 at the ivory arm's left.  
 Two wood screws in each, inside the pockets.
 
-### 7. Add the light squares and trays
+### 8. Add the light squares and trays
 
 A small piece of double-sided tape under each.
 
-### 8. Try the pieces on the board
+### 9. Try the pieces on the board
 
-Each should stand flat inside its square. One spare queen for each side stands in a tray.  
+Each should stand flat, and slide to the middle when you let go of it near there. If one jumps away, its magnet is upside down: print that piece again.  
+One spare queen for each side stands in a tray.  
 Then put them all away until the arms are tested.
 
-### 9. Dock the console to the board
+### 10. Dock the console to the board
 
 Butt it against the left edge, with its tongue under the board.  
 Three wood screws from below.
 
-### 10. Tape in the electronics
+### 11. Tape in the electronics
 
 Two servo adapters, the 6 V converter, the relay, the fuse holder and three lever connectors. Their places are in [`source/robot.step`](source/robot.step).  
 The power socket goes in the back panel.
 
-### 11. Fit the elbow servo
+### 12. Fit the elbow servo
 
 Drop a big servo into the upper arm, shaft down.  
 From below, drive two M2 x 8 screws into it, then push on its horn.
 
-### 12. Press in the elbow bearings
+### 13. Press in the elbow bearings
 
 From below: bearing, spacer, bearing.
 
-### 13. Mount the lift servo
+### 14. Mount the lift servo
 
 Slide in a small servo and hold it with the brass plate and two M3 x 8 screws.  
 Feed its lead out through the back.
 
-### 14. Screw the rail to the forearm
+### 15. Screw the rail to the forearm
 
 Five M3 x 10 screws, straight into the printed tower. Their heads must sit below the rail's top.  
 Grease the rail lightly.
 
-### 15. Bolt the empty head to the carriage
+### 16. Bolt the empty head to the carriage
 
 Slide the printed carriage onto the rail from above, longer end up.  
 Four M3 x 12 screws, through the open front. They cut their own thread, so stop when they are snug.  
 Slide it up and down: it should run freely.  
 With a bought steel carriage, use M3 x 8 screws instead.
 
-### 16. Fit the grip servo
+### 17. Fit the grip servo
 
 Slide the other small servo into the head.  
 Hold it with the face plate and two M3 x 8 screws, in the lower holes. The upper two stay empty for now.
 
-### 17. Add the two fingers
+### 18. Add the two fingers
 
 Finger A goes on the servo, by its glued-in horn and the servo's own small screw. Finger B turns on the M4 x 16 screw.  
 Mesh the teeth so that the tips close together.  
 Tighten the M4 screw, then back it off until the finger moves freely.
 
-### 18. Close the gripper
+### 19. Close the gripper
 
 Open and shut the fingers by hand first. They should move freely.  
 Put the cover over the gears. Two M3 x 8 screws go down the holes in its brow.
 
-### 19. Fit the lift gear and its cover
+### 20. Fit the lift gear and its cover
 
 Set the lift servo to its middle and the head halfway up, then push on the brass gear so it meets the rack.  
 Fix its horn with the servo's own small screw. Add a little grease.  
 Two M3 x 8 screws hold the cover.
 
-### 20. Cover the rack
+### 21. Cover the rack
 
 Two M3 x 8 screws. The lip goes over the teeth, outside the gear.  
 Slide the head up and down again. Nothing should rub.
 
-### 21. Join the small servos' leads
+### 22. Join the small servos' leads
 
 Do this on the bench. Cut the plugs off both servos' leads, and thread 1 m of 3-core cable in through the hole on top.  
 Pull them out through the window in the forearm's side. Solder red to red, black to black and white to white: the line and both leads.  
 Cover each joint with 3 mm heat-shrink, 10 mm long. Tuck the joints in and close the cover with one M3 x 8 screw.
 
-### 22. Loop the grip servo's lead
+### 23. Loop the grip servo's lead
 
 Lead it out of the head's top, down beside the head, round a loop and up to the hole in the forearm's side.  
 Cover the loop with 5 mm spiral wrap. It rolls as the head moves, so check that nothing pulls or rubs over the full 55 mm.
 
-### 23. Join the forearm to the elbow
+### 24. Join the forearm to the elbow
 
 Set the elbow servo to its middle and hold the forearm at a right angle to the upper arm.  
 Push it up through the bearings. Four M3 x 12 screws from below, then press in the brass plug.
 
-### 24. Join the arm to the shoulder
+### 25. Join the arm to the shoulder
 
 Set the shoulder servo to its middle, and point the arm to the right as you face the board, then about 30 degrees toward the board.  
 Four M4 x 20 screws go down into the hub.
 
-### 25. Run the two lines through the arm
+### 26. Run the two lines through the arm
 
 Two 3-core cables come up through the base: the big line for both ST3215 servos, and the small line for both SC09 servos.  
 The small line is the cable that already hangs from the forearm. Thread it back along the arm.  
 Both go along the arm's channel, over the shoulder and through the column's side hole.  
 The big line ends in the elbow servo.
 
-### 26. Close the elbow and the arm
+### 27. Close the elbow and the arm
 
 First thread the cables through the middle holes of both parts.  
 Four M3 x 8 socket screws hold the elbow cap, over the plugs.  
 Press in the brass inlay last. It hides the arm's screws and cables.
 
-### 27. Wrap the cables in two arches
+### 28. Wrap the cables in two arches
 
 Cover the bare cables with spiral wrap, and push its ends into the holes.  
 Turn each joint through its travel by hand. Nothing should pull tight.
 
-### 28. Build the red arm the same way
+### 29. Build the red arm the same way
 
 Repeat the arm's steps with the red parts, facing the first arm.
 
-### 29. Fit the lamp and stop button
+### 30. Fit the lamp and stop button
 
 Both clamp in the lid with their own nuts.
 
-### 30. Wire it, and test it
+### 31. Wire it, and test it
 
 Power unplugged. Follow [the wiring guide](wiring.md) step by step, up to closing the lid.  
 Don't plug any servo in until that guide says so.
 
-### 31. Test the stop button first
+### 32. Test the stop button first
 
 Keep hands clear of both arms.  
 Plug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.  
 Don't run the arms until this works. After a stop the program stays stopped until you type `go`.
 
-### 32. Close the lid
+### 33. Close the lid
 
 Four M3 x 8 screws.  
 The arms swing about 60 mm past the ends of the base, so leave that space clear.
 
-### 33. Teach it and test it
+### 34. Teach it and test it
 
 Follow [the software guide](software.md#one-arm), one arm at a time.
