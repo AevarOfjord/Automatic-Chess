@@ -8,7 +8,7 @@ Two arms that **pick chess pieces up** and set them down. It is a separate desig
 |---|---|---|
 | Moves a piece | Slides it with a magnet | Grips its knob and lifts it |
 | Squares | 50 mm | 35 mm |
-| Control software | `chess_robot/` and `firmware/` | [`python -m lifting_robot`](software.md), no microcontroller |
+| Control software | `chess_robot/` and `firmware/` | [`python -m lifting_robot`](software.md), plus a small button board |
 | Parts and guides | `cad/` and `docs/` | This folder |
 
 Do not mix parts, wiring or software between the two.
@@ -29,7 +29,7 @@ Have someone qualified check the design and the wiring before you use it.
 Each arm swings flat on two bearings at the shoulder and two at the elbow (195 mm + 195 mm), so the motors never hold the arm's weight.
 A small servo drives a rack on a printed slide to raise and lower the head. Another opens two geared fingers, which close under the same 10 mm knob on every piece.
 A magnet in each piece and under each square pulls the piece toward the middle, with about 1 N (100 g). By calculation it should stop within about 1.5 mm of the center, from as far as 10 mm away.
-A stop button drops a relay that cuts power to every motor.
+A power switch cuts all power to the motors. Five buttons with lights run the game: set up, start, pause, reset and release.
 
 ![One arm with its cables and screws, from four sides](images/arm.png)
 
@@ -37,7 +37,7 @@ A stop button drops a relay that cuts power to every motor.
 
 1. [Hardware list](hardware.md): what to buy
 2. [Print it](#print-it): plates and single parts
-3. [Assembly](assembly.md): from the first test print to the stop button test
+3. [Assembly](assembly.md): from the first test print to the power switch test
 4. [Wiring](wiring.md): every wire, with the checks before first power
 5. [Software](software.md): from the first servo to a game
 

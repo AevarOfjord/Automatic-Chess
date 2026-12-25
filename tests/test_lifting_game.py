@@ -181,7 +181,7 @@ class GameTest(unittest.TestCase):
             self.assertIsNotNone(table.standing(place), place)
         self.assertEqual(len(table.pieces), 34)
 
-    def test_stop_button_in_a_game_then_on_with_it(self) -> None:
+    def test_power_loss_in_a_game_then_on_with_it(self) -> None:
         args = argparse.Namespace(mock=True, speed=1.0, games=None, max_moves=2)
         session = Session(args, tuple(Side), list(PieceSet().places.values()))
         table, robot = session.table, session.robot
@@ -196,13 +196,13 @@ class GameTest(unittest.TestCase):
         def carry(side: Side, source: str, destination: str) -> None:
             stops[0] += 1
             if stops[0] == 2:
-                table.press_stop()
+                table.power_off()
             real_carry(side, source, destination)
 
         def person(question: str) -> str:
             asked.append(question)
             if "go limp" in question:
-                table.release_stop()
+                table.power_on()
             return "go"
 
         robot.carry = carry  # type: ignore[method-assign]

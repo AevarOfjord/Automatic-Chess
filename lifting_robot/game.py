@@ -42,6 +42,8 @@ class Game:
         self.carrying: Carry | None = None
         self.resetting = False
         self.recorded = False
+        # Called with "start" before every move, and with "reset" before every piece that goes home
+        self.between: Callable[[str], None] = lambda doing: None
 
     # --- memory
 
@@ -135,10 +137,13 @@ class Game:
     def play(self, max_moves: int | None = None) -> str:
         """Plays on from the present position to the end, and returns the result."""
         if self.move:
+            self.between("start")
+        if self.move:  # a pause may have ended in a reset
             self._finish_move()
         while (outcome := self.board.outcome(claim_draw=True)) is None:
             if max_moves is not None and self.board.ply() >= max_moves:
                 break
+            self.between("start")
             white = self.number % 2  # the players swap sides every game
             player = self.players[white if self.board.turn is chess.WHITE else 1 - white]
             move = player.choose_move(self.board)
@@ -155,6 +160,7 @@ class Game:
         self.resetting = True
         self.save()
         for carry in plan_reset(self.pieces):
+            self.between("reset")
             self._carry(carry)
             self.save()
         self.robot.rest()
@@ -165,6 +171,17 @@ class Game:
         self.number += 1
         self.resetting = self.recorded = False
         self.save()
+
+    def abandon(self) -> bool:
+        """Gives up the present game, for a reset. False if there is nothing to put back."""
+        if not (self.board.move_stack or self.move or self.resetting or self.carrying) and not any(plan_reset(self.pieces)):
+            return False
+        if self.board.move_stack and not self.resetting:
+            self._record("*", "ended with the reset button")
+        self.move, self.todo, self.carrying = None, [], None
+        self.resetting = True
+        self.save()
+        return True
 
     def run(self, games: int | None = None, max_moves: int | None = None) -> None:
         """Plays and resets until ``games`` are done, counted from the saved game number."""

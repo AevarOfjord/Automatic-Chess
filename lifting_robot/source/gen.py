@@ -919,6 +919,9 @@ part "Capture tray" {{
   sketch magnets_plan on xy(-2.4) {{ magnets = repeat(circle(d: {MD+.2:g}), at: {pts(slots)}) }}
   magnets = cut(magnets_plan, depth: 10)
 {F("top", "[0, 0, 0]")}{FS("magnet", [f"[{x:g}, {y:g}, -2.4]" for x, y in slots])}}}''')
+# The buttons' keys, in the order of the lid, from the back to the front
+BTN = [("setup", "SET UP", "#2f6fd0", "blue"), ("start", "START", "#2fa34a", "green"), ("pause", "PAUSE", "#e3b81f", "yellow"), ("reset", "RESET", "#f4f4f0", "white"), ("release", "RELEASE", "#d0302a", "red")]
+BX, BY, SWY = -299, [52 - 22*i for i in range(5)], -73
 LID = [(x, y) for x in (-310.5, -243.5) for y in (-96.5, 96.5)]
 w("console.part.txt", f'''
 partdown 2
@@ -943,12 +946,12 @@ part "Console" {{
   // The arms' cables leave here, under the base board
   sketch ways_plan on xy(-30.1) {{ ways = repeat(rect(40, 14, center: [-222, 0]), at: [[0, -26], [0, 26]]) }}
   ways = cut(ways_plan, depth: 6)
-  // Back panel: the 12 V socket and two USB-C leads to the computer
-  sketch panel_plan on xz(-100) {{ panel = circle(d: 8.2, center: [-300, -8]) + slot(from: [-262, -8], to: [-252, -8], width: 8) }}
+  // Back panel: the 12 V socket and three USB leads to the computer
+  sketch panel_plan on xz(-100) {{ panel = circle(d: 8.2, center: [-300, -8]) + slot(from: [-267, -8], to: [-251, -8], width: 9) }}
   panel = cut(panel_plan, depth: 8)
   sketch vents_plan on yz(-314) {{ vents = repeat(slot(from: [0, -22], to: [0, -4], width: 3), at: row(from: [-56, 0], to: [56, 0], count: 15)) }}
   vents = cut(vents_plan, depth: 6)
-{F("lid", "[0, 0, 14.8]")}{F("base", "[0, 0, 0]")}{F("adapter_0", "[-266, -30, -37]")}{F("adapter_1", "[-266, 9, -37]")}{F("buck", "[-266, 45, -37]")}{F("relay", "[-256, 75, -37]", "[0, 0, 1]", "[0, -1, 0]")}{F("fuse", "[-277, -93, -37]")}{F("minus", "[-262, -74.5, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("switched", "[-294, -74.5, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("live", "[-305.5, 45, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("socket", "[-300, 105, -8]", "[0, 1, 0]")}{F("print_bed", "[-277, 0, -40]", "[0, 0, -1]")}}}''')
+{F("lid", "[0, 0, 14.8]")}{F("base", "[0, 0, 0]")}{F("adapter_0", "[-266, -30, -37]")}{F("adapter_1", "[-266, 9, -37]")}{F("buck", "[-266, 45, -37]")}{F("pico", "[-303, 64, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("fuse", "[-277, -93, -37]")}{F("minus", "[-262, -74.5, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("switched", "[-294, -74.5, -37]", "[0, 0, 1]", "[-1, 0, 0]")}{F("socket", "[-300, 105, -8]", "[0, 1, 0]")}{F("print_bed", "[-277, 0, -40]", "[0, 0, -1]")}}}''')
 w("console_lid.part.txt", f'''
 partdown 2
 part "Console lid" {{
@@ -958,16 +961,18 @@ part "Console lid" {{
   sketch plan on xy {{ outline = rect(84, 210, center: [-277, 0], corner: 14) + rect(30, 210, center: [-250.1, 0], corner: 3) }}
   body = extrude(plan, 4)
   edge = chamfer(edges(body.top, body.sides), 1.5)
-  sketch hole_plan on body.top {{ button_hole = circle(d: 22.3, center: [-277, -72]) + circle(d: 6, center: [-277, 70]) }}
-  button_hole = cut(hole_plan)
-  sketch ring_plan on body.top {{ ring = circle(d: 48, center: [-277, -72]) - circle(d: 31, center: [-277, -72]) }}
-  ring = extrude(ring_plan, 0.4)
-  color ring "#e8c22e"
-  sketch words_plan on body.top {{ words = text("STOP", height: 7, at: [-277, -42], align: center) }}
+  // One power switch and five buttons, each with its own light
+  sketch hole_plan on body.top {{ holes = circle(d: 20.2, center: [{BX}, {SWY}]) + repeat(circle(d: 16.2), at: {pts([(BX, y) for y in BY])}) }}
+  holes = cut(hole_plan)
+  sketch words_plan on body.top {{ words = {" + ".join(f'text("{t}", height: 5.5, at: [{BX+15}, {y-2.75:g}])' for (_, t, *_), y in zip(BTN, BY))} + text("POWER", height: 7, at: [{BX+17}, {SWY-3.5:g}]) }}
   words = extrude(words_plan, 0.4)
-  color words "#a5302b"
+  color words "#2f5a52"
+  // A line sets the power switch apart: it is the one that always stops the arms
+  sketch line_plan on body.top {{ line = rect(66, 1.2, center: [-277, -51.5]) }}
+  line = extrude(line_plan, 0.4)
+  color line "#a5302b"
   screws = hole(body.top, at: {pts(LID)}, d: 3.3, countersink_d: 6)
-{F("seat", "[0, 0, 0]")}{F("button", "[-277, -72, 4]")}{F("lamp", "[-277, 70, 4]")}{FS("screw", [f"[{x}, {y}, 4]" for x, y in LID])}{F("print_bed", "[-277, 0, 0]", "[0, 0, -1]")}}}''')
+{F("seat", "[0, 0, 0]")}{F("switch", f"[{BX}, {SWY}, 4]")}{FS("button", [f"[{BX}, {y}, 4]" for y in BY])}{FS("screw", [f"[{x}, {y}, 4]" for x, y in LID])}{F("print_bed", "[-277, 0, 0]", "[0, 0, -1]")}}}''')
 def box(n, t, x, y, z, col, des, mat="ABS"):
     w(n + ".part.txt", f'''
 partdown 2
@@ -1008,11 +1013,17 @@ device("buck", "6 V converter", "12 V to 6 V step-down converter, 5 A", "#7a2f1f
   sketch ends_plan on body.top { ends = rect(8, 12, center: [-18, 0]) + rect(8, 12, center: [18, 0]) }
   ends = extrude(ends_plan, 8)
   color ends "#2f8a4a\"""")
-device("relay", "Safety relay", "12 V automotive relay, 30 A, with socket", DARK, """  sketch plan on xy { outline = rect(28, 28, corner: 1) }
-  body = extrude(plan, 26)
-  sketch blades_plan on xz(14) { blades = repeat(rect(4.8, 6), at: [[-10, 5], [-3.4, 5], [3.4, 5], [10, 5]]) }
-  blades = extrude(blades_plan, 1.5)
-  color blades "#b9bdc4\"""")
+device("pico", "Button board", "Raspberry Pi Pico H, 51 x 21 mm, taped in with its pins up", "#2f8a4a", """  sketch plan on xy(2.7) { outline = rect(21, 51, corner: 1) }
+  body = extrude(plan, 1)
+  sketch usb_plan on xy { usb = rect(7.5, 5.6, center: [0, 24]) }
+  usb = extrude(usb_plan, 2.7)
+  color usb "#b9bdc4"
+  sketch strips_plan on body.top { strips = repeat(rect(2.5, 50.8), at: [[-8.89, 0], [8.89, 0]]) }
+  strips = extrude(strips_plan, 2.5)
+  color strips "#1d1f22"
+  sketch pins_plan on strips.top { pins = repeat(rect(0.64, 0.64), at: row(from: [-8.89, -24.13], to: [-8.89, 24.13], count: 20)) + repeat(rect(0.64, 0.64), at: row(from: [8.89, -24.13], to: [8.89, 24.13], count: 20)) }
+  pins = extrude(pins_plan, 6)
+  color pins "#c9a94a\"""")
 device("fuse", "Fuse holder", "Inline blade fuse holder with a 7.5 A fuse, 36 x 14 x 14 mm or smaller", DARK, """  sketch plan on xy { outline = rect(36, 14, corner: 2) }
   body = extrude(plan, 11)
   sketch blade_plan on body.top { blade = rect(19, 5) }
@@ -1022,7 +1033,7 @@ device("socket", "Power socket", "Panel socket, 5.5 x 2.1 mm, for an 8 mm hole",
   barrel = extrude(plan, 18, down: true)
   sketch rim_plan on xy { rim = circle(d: 11) - circle(d: 5.5) }
   rim = extrude(rim_plan, 2)""")
-for n, k_, ln in (("lever_3", 3, 19), ("lever_5", 5, 30)):
+for n, k_, ln in (("lever_5", 5, 30),):
     device(n, f"{k_}-way lever connector", f"Lever wire connector, {k_}-way, 0.2 to 4 mm2, such as Wago 221-{410+k_}", "#c9cdd2", f"""  sketch plan on xy {{ outline = rect({ln}, 18.6, corner: 1) }}
   body = extrude(plan, 8.4)
   sketch levers_plan on body.top {{ levers = repeat(rect(4.4, 9), at: row(from: [{-(k_-1)*2.8:g}, 3], to: [{(k_-1)*2.8:g}, 3], count: {k_})) }}
@@ -1038,25 +1049,40 @@ part "Rubber foot" {{
   sketch half on xz {{ half = path([0, 0], line([12.5, 0]), line([11, 12]), line([0, 12])) }}
   body = revolve(half, axis: y)
 {F("seat", "[0, 0, 0]")}}}''')
-w("lamp.part.txt", f'''
+w("switch.part.txt", f'''
 partdown 2
-part "Power lamp" {{
+part "Power switch" {{
   material "ABS"
-  color "#7fd08a"
+  color "{DARK}"
   bought
-  designation "12 V indicator lamp, 6 mm hole"
-  sketch half on xz {{ half = path([0, -12], line([2.9, -12]), line([2.9, 0]), line([4.5, 0]), line([4.5, 1]), arc([0, 3], radius: 6, way: ccw)) }}
+  designation "Round rocker switch with LED, 12 V DC, 16 A or more, for a 20.2 mm hole"
+  // rough: the hole is right, but the depth and the order of the blades may differ on the real one
+  sketch half on xz {{ half = path([0, -17], line([9.9, -17]), line([9.9, 0]), line([11.5, 0]), line([11.5, 1.2]), line([10.7, 2]), line([0, 2])) }}
   body = revolve(half, axis: y)
+  sketch rocker_plan on yz(-5) {{ rocker = polygon([[-7.8, 2], [7.8, 2], [7.8, 6.4], [0, 3.6], [-7.8, 2.8]]) }}
+  rocker = extrude(rocker_plan, 10)
+  color rocker "#7fd08a"
+  sketch blades_plan on xy(-17) {{ blades = repeat(rect(0.8, 4.8), at: [[-6, 0], [0, 0], [6, 0]]) }}
+  blades = extrude(blades_plan, 8, down: true)
+  color blades "#b9bdc4"
 {F("seat", "[0, 0, 0]")}}}''')
-w("stop_button.part.txt", f'''
+for key, label, colr, name in BTN:
+    w(f"button_{key}.part.txt", f'''
 partdown 2
-part "Stop button" {{
+part "{label} button" {{
   material "ABS"
-  color "#c9201d"
+  color "{colr}"
   bought
-  designation "22 mm latching mushroom stop button, normally closed"
-  sketch half on xz {{ half = path([0, -42], line([11, -42]), line([11, 0]), line([14.5, 0]), line([14.5, 4]), line([12, 5]), line([12, 9]), line([20, 11]), line([20, 15]), arc([0, 20], radius: 45, way: ccw)) }}
+  designation "Lit push button, 16 mm, momentary, {name}, such as Adafruit {dict(blue=1477, green=1440, yellow=1441, white=1479, red=1439)[name]}"
+  // rough: the outline is right, but the pins may sit elsewhere on the real one
+  sketch half on xz {{ half = path([0, 0], line([9, 0]), line([9, 1.6]), line([7.2, 1.6]), line([7.2, 4.4]), line([6.6, 5]), line([0, 5])) }}
   cap = revolve(half, axis: y)
+  sketch shaft_plan on xy {{ shaft = circle(d: 15.5) }}
+  shaft = extrude(shaft_plan, 18.7, down: true)
+  color shaft "{DARK}"
+  sketch pins_plan on xy(-18.7) {{ pins = repeat(rect(1.6, 0.6), at: [[-4, 0], [4, 0], [0, 4], [0, -4]]) }}
+  pins = extrude(pins_plan, 5.7, down: true)
+  color pins "#b9bdc4"
 {F("seat", "[0, 0, 0]")}}}''')
 
 # ---------------------------------------------------------------- pieces: equal height, equal knob
@@ -1093,8 +1119,9 @@ part "{n.capitalize()}, {side}" {{
   body = revolve(half, axis: y)
 {extra.get(n, "")}{F("seat", "[0, 0, 0]")}{F("magnet_at", f"[0, 0, {MZ+MT}]")}}}''')
 
+BTNS = [f"button_{k[0]}" for k in BTN]
 def main():
-    m = ['partdown 2', 'assembly "Two-arm chess robot" {', '  use table = part("table.part")', *[f'  use board_{s}_{n} = part("board_{s}_{n}.part")' for s in ("ivory", "red") for n in ("left", "right")], '  use tiles = part("tile.part", copies: 32)', '  use trays = part("tray.part", copies: 4)', *[f'  use {n} = part("{n}.part")' for n in ("console", "console_lid", "buck", "relay", "lamp", "fuse", "socket")], '  use live_12v = part("lever_3.part")', '  use switched_12v = part("lever_5.part")', '  use minus = part("lever_5.part")', '  use adapters = part("adapter.part", copies: 2)', '  use feet = part("foot.part", copies: 5)', '  use lid_screws = part("m3_flat.part", copies: 4)', '  use stop_button = part("stop_button.part")',
+    m = ['partdown 2', 'assembly "Two-arm chess robot" {', '  use table = part("table.part")', *[f'  use board_{s}_{n} = part("board_{s}_{n}.part")' for s in ("ivory", "red") for n in ("left", "right")], '  use tiles = part("tile.part", copies: 32)', '  use trays = part("tray.part", copies: 4)', *[f'  use {n} = part("{n}.part")' for n in ("console", "console_lid", "buck", "pico", "switch", "fuse", "socket", *BTNS)], '  use switched_12v = part("lever_5.part")', '  use minus = part("lever_5.part")', '  use adapters = part("adapter.part", copies: 2)', '  use feet = part("foot.part", copies: 5)', '  use lid_screws = part("m3_flat.part", copies: 4)', 
          ]
     def at(n, target, o, x="[1, 0, 0]"): m.extend([f'  frame {n} = place(origin: {o}, z: [0, 0, 1], x: {x})', f'  joint {n}_seat = fixed({n}, {target}, same_way: true)'])
     for i, (x, y) in enumerate(((-189, -70), (189, -70), (-189, 70), (189, 70))): at(f"tray_{i}", f"trays[{i}].top", f"[{x}, {y}, 0]")
@@ -1102,7 +1129,7 @@ def main():
         for n in ("left", "right"): at(f"quarter_{s}_{n}", f"board_{s}_{n}.middle", "[0, 0, 0]", xd)
     for k, (x, y) in enumerate([(x, y) for i, x in enumerate(c) for j, y in enumerate(c) if (i+j) % 2]): at(f"tile_{k}", f"tiles[{k}].top", f"[{x:g}, {y:g}, 0]")
     at("console_place", "console.base", "[0, 0, 0]")
-    for i, (p, q) in enumerate([("console.lid", "console_lid.seat"), ("console_lid.button", "stop_button.seat"), ("console_lid.lamp", "lamp.seat"), ("console.adapter_0", "adapters[0].seat"), ("console.adapter_1", "adapters[1].seat"), ("console.buck", "buck.seat"), ("console.relay", "relay.seat"), ("console.fuse", "fuse.seat"), ("console.socket", "socket.seat"), ("console.live", "live_12v.seat"), ("console.switched", "switched_12v.seat"), ("console.minus", "minus.seat")] + [(f"console_lid.screw_{i}", f"lid_screws[{i}].seat") for i in range(4)] + [(f"table.foot_{i}", f"feet[{i}].seat") for i in range(5)]):
+    for i, (p, q) in enumerate([("console.lid", "console_lid.seat"), ("console_lid.switch", "switch.seat"), *[(f"console_lid.button_{i}", f"{b}.seat") for i, b in enumerate(BTNS)], ("console.adapter_0", "adapters[0].seat"), ("console.adapter_1", "adapters[1].seat"), ("console.buck", "buck.seat"), ("console.pico", "pico.seat"), ("console.fuse", "fuse.seat"), ("console.socket", "socket.seat"), ("console.switched", "switched_12v.seat"), ("console.minus", "minus.seat")] + [(f"console_lid.screw_{i}", f"lid_screws[{i}].seat") for i in range(4)] + [(f"table.foot_{i}", f"feet[{i}].seat") for i in range(5)]):
         m.append(f"  joint set_{i} = fixed({p}, {q}, same_way: true)")
     m.append('  // The arms face each other across the board')
     m.append('  use ivory_arm = assembly("arm_ivory.asm", shoulder_at: SH1 deg, elbow_at: EL1 deg, lift_at: 55, grip_at: 0 deg)')
@@ -1240,10 +1267,12 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"name": "4 x 16 mm countersunk wood screws", "count": 11, "note": "Eight for the board, three for the console"},
   {"name": "12 V, 6 A power supply with a 5.5 x 2.1 mm plug", "count": 1},
   {"name": "Red and black stranded wire, 1 mm2", "note": "2 m of each, for the 12 V and 6 V power"},
-  {"name": "Yellow stranded wire, 0.5 mm2", "note": "2 m, for the stop button, relay coil and lamp"},
-  {"name": "6.3 mm insulated blade connectors", "count": 4, "note": "Not needed if the relay's socket has leads"},
+  {"name": "Insulated blade connectors", "count": 3, "note": "To fit the power switch's blades, often 4.8 mm"},
+  {"name": "Jumper leads with one female end, 200 mm", "count": 11, "note": "From the button board to the buttons. Sold in packs of 20 or 40"},
+  {"name": "Resistors, 220 ohm, 1/4 W", "count": 5, "note": "One for each button's light. Without it the light can burn out"},
   {"name": "3-core servo cable, 0.5 mm2", "note": "8 m, for all four servo lines. Each core up to 1.9 mm thick"},
   {"name": "USB-C leads, to the computer", "count": 2},
+  {"name": "Micro-USB data lead, to the computer", "count": 1, "note": "For the button board. A charging-only lead does not work"},
   {"name": "Two-part epoxy, heat-shrink tube, solder, adhesive cable clips, double-sided tape, light grease"}],
  "tools": ["3D printer with a bed of at least 220 x 220 mm", "Saw, or a store that cuts plywood", "Drill with 2.5, 4, 5.5, 8 and 16 mm bits", "Hex keys: 2, 2.5, 3 and 4 mm", "Small Phillips screwdriver", "8 mm wrench", "Soldering iron", "Multimeter"],
  "inputs": ["table.thick = 18 mm"],
@@ -1254,6 +1283,7 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"title": "Mark the magnets", "note": "All 130 must face the same way up. Keep them in one stack, mark its top end with a pen, and take each magnet off with that end up.\nKeep loose magnets away from children and pets: swallowed magnets can pull together inside the body and kill. This is not a child's toy."},
   {"title": "Print the magnets into the pieces", "note": "Set a pause at 2.8 mm in your slicer, when the pockets are still open.\nPut one magnet in each pocket, marked end up, with a tiny drop of glue so the nozzle can't lift it. Then carry on: the next layers seal it in.\nTry one pawn first. Hold it over a loose magnet that lies marked end up: it should pull, not push."},
   {"title": "Number the servos and center them", "note": "Connect one servo at a time to a servo adapter and use the maker's software.\nBig servos take 12 V. Small servos take 6 V, never 12 V.\nBig servos: ivory shoulder 1, ivory elbow 2, red shoulder 3, red elbow 4.\nSmall servos: ivory lift 1, ivory grip 2, red lift 3, red grip 4.\nMove each to the middle of its travel, and label it."},
+  {"title": "Put the program on the button board", "note": "Hold the Pico's button while you plug it into a computer, and copy MicroPython onto the drive that appears.\nThen copy the robot's button program onto it as main.py. The software guide says how."},
   {"title": "Glue on the small servos' horns", "note": "Unscrew the round white horns from the four small servos.\nEpoxy one into the recess of each driven finger and each lift gear, and let it set.\nKeep the glue out of the toothed middle."}],
  "making": [{"parts": ["table.part"], "steps": [
    {"title": "Cut the base board to size", "note": "470 x 600 mm. A store can make these cuts.\nRound the corners by tracing a cup about 56 mm wide.", "do": {"tool": "jigsaw", "on": "outline", "in": "clamps"}},
@@ -1270,7 +1300,7 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"title": "Add the light squares and trays", "note": "A small piece of double-sided tape under each.", "moves": [{"add": "tiles", "on": "board_ivory_left", "from": "+z"}, {"add": "trays", "on": "table", "from": "+z"}]},
   {"title": "Try the pieces on the board", "note": "Each should stand flat, and slide to the middle when you let go of it near there. If one jumps away, its magnet is upside down: print that piece again.\nOne spare queen for each side stands in a tray.\nThen put them all away until the arms are tested.", "moves": [{"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")] + ["ivory_magnets", "red_magnets"], "on": "board_ivory_left", "from": "+z"}]},
   {"title": "Dock the console to the board", "note": "Butt it against the left edge, with its tongue under the board.\nThree wood screws from below.", "moves": [{"add": "console", "on": "table", "from": "-x"}]},
-  {"title": "Tape in the electronics", "note": "Two servo adapters, the 6 V converter, the relay, the fuse holder and three lever connectors, as shown.\nThe power socket goes in the back panel.", "moves": [{"add": ["adapters", "buck", "relay", "fuse", "minus", "switched_12v", "live_12v"], "on": "console", "from": "+z"}, {"add": "socket", "on": "console", "from": "+y"}]},
+  {"title": "Tape in the electronics", "note": "Two servo adapters, the 6 V converter, the button board with its pins up, the fuse holder and two lever connectors, as shown.\nThe power socket goes in the back panel.", "moves": [{"add": ["adapters", "buck", "pico", "fuse", "minus", "switched_12v"], "on": "console", "from": "+z"}, {"add": "socket", "on": "console", "from": "+y"}]},
   {"title": "Fit the elbow servo", "note": "Drop a big servo into the upper arm, shaft down.\nFrom below, drive two M2 x 8 screws into it, then push on its horn.", "moves": [add("servo_elbow", "upper", "+z"), add("horn_elbow", "servo_elbow", "-z", by="press"), add(["servo_screws[2]", "servo_screws[3]"], "upper", "-z", by="screw")]},
   {"title": "Press in the elbow bearings", "note": "From below: bearing, spacer, bearing.", "moves": [add("bearings_elbow[0]", "upper", "-z", by="press"), add("spacer_elbow", "upper", "-z"), add("bearings_elbow[1]", "upper", "-z", by="press")]},
   {"title": "Mount the lift servo", "note": "Slide in a small servo and hold it with the brass plate and two M3 x 8 screws.\nFeed its lead out through the back.", "moves": [add("servo_lift", "forearm", FY), add("servo_plate", "forearm", FY, by="press"), add(sc(4, 5), "servo_plate", FY, by="screw")]},
@@ -1289,16 +1319,18 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"title": "Close the elbow and the arm", "note": "First thread the cables through the middle holes of both parts.\nFour M3 x 8 socket screws hold the elbow cap, over the plugs.\nPress in the brass inlay last. It hides the arm's screws and cables.", "moves": [add("elbow_cap", "upper", "+z"), add("cap_screws", "elbow_cap", "+z", by="screw"), add("inlay", "upper", "+z", by="press")]},
   {"title": "Wrap the cables in two arches", "note": "Cover the bare cables with spiral wrap, and push its ends into the holes.\nTurn each joint through its travel by hand. Nothing should pull tight.", "moves": [add("hose_elbow", "forearm", "+z", by="press"), add("hose_shoulder", "column", "+z", by="press")]},
   {"title": "Build the red arm the same way", "note": "Repeat the arm's steps with the red parts, facing the first arm.", "moves": [{"add": "red_arm", "on": "table", "from": "+z"}, {"add": [f"washers[{i}]" for i in range(4, 8)], "on": "table", "from": "-z"}, {"add": [f"nuts[{i}]" for i in range(4, 8)], "on": "table", "from": "-z", "by": "screw"}]},
-  {"title": "Fit the lamp and stop button", "note": "Both clamp in the lid with their own nuts.", "moves": [{"add": "console_lid", "on": "console", "from": "+z"}, {"add": "stop_button", "on": "console_lid", "from": "+z"}, {"add": "lamp", "on": "console_lid", "from": "+z"}]},
-  {"title": "Wire it, and test it", "note": "Power unplugged. Follow the Wire it tab, step by step. It shows every wire and the checks before first power.\nDon't plug any servo in until that tab says so.", "show": ["console", "relay", "buck", "adapters"]},
-  {"title": "Test the stop button first", "note": "Keep hands clear of both arms.\nPlug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.\nDon't run the arms until this works. The program must also wait for a person before it moves after a stop.", "show": ["stop_button", "lamp"]},
+  {"title": "Fit the power switch and buttons", "note": "The switch snaps in below the red line, with its on side toward the back.\nFrom the back: blue, green, yellow, white, red. Each clamps in with its own nut.", "moves": [{"add": "console_lid", "on": "console", "from": "+z"}, {"add": "switch", "on": "console_lid", "from": "+z", "by": "press"}, {"add": BTNS, "on": "console_lid", "from": "+z"}]},
+  {"title": "Wire it, and test it", "note": "Power unplugged. Follow the Wire it tab, step by step. It shows every wire and the checks before first power.\nDon't plug any servo in until that tab says so.", "show": ["console", "pico", "buck", "adapters"]},
+  {"title": "Test the power switch first", "note": "Keep hands clear of both arms.\nSwitch on: its light comes on. Switch off: the light goes out and both arms must go limp.\nDon't run the arms until this works. The switch is the only stop that works whatever the computer does, so keep it within reach.", "show": ["switch"]},
   {"title": "Close the lid", "note": "Four M3 x 8 screws.\nThe arms swing about 60 mm past the ends of the base, so leave that space clear.", "moves": [{"add": "lid_screws", "on": "console_lid", "from": "+z", "by": "screw"}]}]})
 # ---------------------------------------------------------------- the Wire it tab
 RED, BLK, YEL, ORG, WHT = "#c9201d", "#1d1f22", "#e0b020", "#e07b20", "#e9e6dc"
 def wire(col, a, b, d=2.4, ends=("screw", "screw"), **k): return {"color": [col], "d": d, "ends": list(ends), "from": a, "to": b, **k}
 lev = lambda p, n, k: [p, round((k - (n - 1) / 2) * 5.6, 1), -9.3, 4]     # the k-th hole of a lever connector
-LIVE, SW, NEG = (lambda k: lev("live_12v", 3, k)), (lambda k: lev("switched_12v", 5, k)), (lambda k: lev("minus", 5, k))
-pin = {"30": ["relay", -10, -15.5, 5], "87": ["relay", -3.4, -15.5, 5], "85": ["relay", 3.4, -15.5, 5], "86": ["relay", 10, -15.5, 5]}
+SW, NEG = (lambda k: lev("switched_12v", 5, k)), (lambda k: lev("minus", 5, k))
+blade = {"supply": ["switch", -6, 0, -25], "load": ["switch", 0, 0, -25], "ground": ["switch", 6, 0, -25]}
+gp = lambda n: ["pico", 8.89, round(24.13 - 2.54*(n-1), 2), 12]     # pin n of the Pico, counted from its USB end
+bt = lambda i, t: [BTNS[i], *{"a": (-4, 0), "b": (4, 0), "+": (0, 4), "-": (0, -4)}[t], -24.4]
 adp = lambda i, s: [f"adapters[{i}]", -20.5, 11.5 if s == "+" else 6.5, 9]
 bk = lambda e, s: ["buck", -22 if e == "in" else 22, 3 if s == "+" else -3, 10]
 port = lambda i, k: [f"adapters[{i}]", 17.5, 8 if k else -8, 12]
@@ -1307,26 +1339,27 @@ w_json("wire_it.tab.txt", {"title": "Wire it", "about": "Every wire, one at a ti
  "tools": ["Wire stripper", "Small screwdriver", "Crimp tool for blade connectors", "Soldering iron", "Multimeter"],
  "before": [
   {"title": "Read this before you start", "note": "Keep the power supply out of the wall until a step says otherwise.\nHave someone who knows electronics check your wiring before first power.\nTerminals on your boards may sit elsewhere than shown here. Go by the words printed on them."},
-  {"title": "Know the colors", "note": "Red: 12 V. Black: minus, shared by everything.\nOrange: 6 V, for the small servos only. Yellow: stop button, relay coil and lamp.\nUse red wire with orange tape at both ends for the 6 V one."}],
+  {"title": "Know the colors", "note": "Red: 12 V. Black: minus, shared by everything.\nOrange: 6 V, for the small servos only.\nYellow: buttons. White: their lights. Jumper leads come in many colors, so label yours.\nUse red wire with orange tape at both ends for the 6 V one."}],
  "steps": [
-  {"title": "Set out the open console", "note": "Two servo adapters, the converter, the relay, the fuse holder and three lever connectors, held with double-sided tape.\nThe power socket goes in the back panel.", "moves": [{"on": "console", "up": "+z"}, {"add": ["adapters", "buck", "relay", "fuse", "minus", "switched_12v", "live_12v"], "on": "console", "from": "+z"}, {"add": "socket", "on": "console", "from": "+y"}]},
-  {"title": "Fit the button and lamp in the lid", "note": "Both clamp in with their own nuts.\nKeep the lid beside the console, and give its wires 200 mm to spare, so that it can open later.", "moves": [{"on": "console_lid", "up": "+z"}, {"add": ["stop_button", "lamp"], "on": "console_lid", "from": "+z"}]},
+  {"title": "Set out the open console", "note": "Two servo adapters, the converter, the button board with its pins up, the fuse holder and two lever connectors, held with double-sided tape.\nThe power socket goes in the back panel.", "moves": [{"on": "console", "up": "+z"}, {"add": ["adapters", "buck", "pico", "fuse", "minus", "switched_12v"], "on": "console", "from": "+z"}, {"add": "socket", "on": "console", "from": "+y"}]},
+  {"title": "Fit the switch and buttons in the lid", "note": "The switch snaps in, with its on side toward the back. The buttons clamp in with their own nuts: from the back blue, green, yellow, white, red.\nKeep the lid beside the console, and give its wires 200 mm to spare, so that it can open later.", "moves": [{"on": "console_lid", "up": "+z"}, {"add": ["switch", *BTNS], "on": "console_lid", "from": "+z"}]},
   {"title": "Set the converter to 6.0 volts", "note": "Do this before anything joins its output.\nFeed 12 V to its IN + and IN - only, and measure OUT with the multimeter.\nTurn its little screw until it reads 6.0 V. Then unplug it and take the 12 V off again.", "show": ["buck"]},
-  {"title": "Socket to fuse to 3-way connector", "note": "Red, 1 mm2: socket's center contact to one side of the fuse holder.\nRed: other side of the fuse to the 3-way connector.\nThis is the only 12 V that stays on after a stop.", "wires": [wire(RED, ["socket", 1.5, 0, -18], ["fuse", -18, 0, 6], ends=("solder", "solder")), wire(RED, ["fuse", 18, 0, 6], LIVE(0), ends=("solder", "plug"))]},
+  {"title": "Socket to fuse to switch", "note": "Red, 1 mm2: socket's center contact to one side of the fuse holder.\nRed: other side of the fuse to the switch's supply blade.\nThese two wires keep 12 V when the switch is off, so unplug the supply before you work inside.", "wires": [wire(RED, ["socket", 1.5, 0, -18], ["fuse", -18, 0, 6], ends=("solder", "solder")), wire(RED, ["fuse", 18, 0, 6], blade["supply"], ends=("solder", "plug"))]},
   {"title": "Socket minus to the black connector", "note": "Black, 1 mm2: socket's outer contact to the first 5-way connector.\nMark it with black tape. Every minus meets here.", "wires": [wire(BLK, ["socket", -1.5, 0, -18], NEG(0), ends=("solder", "plug"))]},
-  {"title": "Run the power through the relay", "note": "Red: 3-way connector to relay 30.\nRed: relay 87 to the second 5-way connector. Mark that one with red tape.\nIf your relay has an 87a, leave it empty and cover it.", "wires": [wire(RED, LIVE(1), pin["30"], ends=("plug", "plug")), wire(RED, pin["87"], SW(0), ends=("plug", "plug"))]},
-  {"title": "Wire the stop button to the coil", "note": "Yellow, 0.5 mm2: 3-way connector to one contact of the stop button's NC pair, often marked 1 and 2.\nYellow: its other NC contact to relay 85.\nBlack: relay 86 to the black connector.\nPressing stop, or a broken wire here, cuts the power.", "wires": [wire(YEL, LIVE(2), ["stop_button", 6, 0, -42], d=1.8, ends=("plug", "screw")), wire(YEL, ["stop_button", -6, 0, -42], pin["85"], d=1.8, ends=("screw", "plug")), wire(BLK, pin["86"], NEG(1), d=1.8, ends=("plug", "plug"))]},
-  {"title": "Connect the lamp", "note": "Yellow: red-taped connector to the lamp's +.\nBlack: lamp's - to the black connector.\nIt is lit only while the motors have power.", "wires": [wire(YEL, SW(1), ["lamp", 1.5, 0, -12], d=1.8, ends=("plug", "solder")), wire(BLK, ["lamp", -1.5, 0, -12], NEG(2), d=1.8, ends=("solder", "plug"))]},
-  {"title": "Power the 12 volt adapter", "note": "This is the one for the four big servos. Label it 12 V.\nRed: red-taped connector to + on its green terminal.\nBlack: black connector to -.", "wires": [wire(RED, SW(2), adp(0, "+"), ends=("plug", "screw")), wire(BLK, NEG(3), adp(0, "-"), ends=("plug", "screw"))]},
-  {"title": "Power the 6 volt adapter", "note": "Label it 6 V. Its small servos must never get 12 V.\nRed: red-taped connector to converter IN +. Black: black connector to IN -.\nOrange: OUT + to the second adapter's +. Black: OUT - to its -.", "wires": [wire(RED, SW(3), bk("in", "+"), ends=("plug", "screw")), wire(BLK, NEG(4), bk("in", "-"), ends=("plug", "screw")), wire(ORG, bk("out", "+"), adp(1, "+")), wire(BLK, bk("out", "-"), adp(1, "-"))]},
-  {"title": "Check it with the power off", "note": "Pull every wire gently.\nWith the multimeter on beep: no beep between the red-taped and black connectors, or between + and - on either adapter.\nAcross the stop button's two contacts: a beep when released, none when pressed.", "show": ["stop_button", "adapters", "minus", "switched_12v"]},
-  {"title": "First power, with no servos", "note": "Plug in the supply. The relay clicks and the lamp lights.\nMeasure 12 V on the first adapter, and 6.0 V on the second, with + and - the right way round.\nPress stop: the lamp goes out and both adapters fall to 0 V.\nIf anything differs, unplug it and stop here.", "show": ["lamp", "stop_button", "adapters"]},
+  {"title": "Switch to the red connector", "note": "Red, 1 mm2: the switch's load blade to the second 5-way connector. Mark that one with red tape. Everything on it is dead when the switch is off.\nBlack: the switch's ground blade to the black connector, for its light.\nThe blades' order differs between switches, so go by the drawing that came with yours.", "wires": [wire(RED, blade["load"], SW(0), ends=("plug", "plug")), wire(BLK, blade["ground"], NEG(1), ends=("plug", "plug"))]},
+  {"title": "Power the 12 volt adapter", "note": "This is the one for the four big servos. Label it 12 V.\nRed: red-taped connector to + on its green terminal.\nBlack: black connector to -.", "wires": [wire(RED, SW(1), adp(0, "+"), ends=("plug", "screw")), wire(BLK, NEG(2), adp(0, "-"), ends=("plug", "screw"))]},
+  {"title": "Power the 6 volt adapter", "note": "Label it 6 V. Its small servos must never get 12 V.\nRed: red-taped connector to converter IN +. Black: black connector to IN -.\nOrange: OUT + to the second adapter's +. Black: OUT - to its -.", "wires": [wire(RED, SW(2), bk("in", "+"), ends=("plug", "screw")), wire(BLK, NEG(3), bk("in", "-"), ends=("plug", "screw")), wire(ORG, bk("out", "+"), adp(1, "+")), wire(BLK, bk("out", "-"), adp(1, "-"))]},
+  {"title": "Join the buttons' grounds", "note": "On every button, one switch pin and the light's - pin go to ground.\nRun one thin black wire from pin to pin past all five buttons, and from there to the button board's pin 3, marked GND.\nThis is the button board's own ground. It does not go to the black connector.", "wires": [wire(BLK, gp(3), bt(0, "a"), d=1.3, ends=("plug", "solder")), *[w_ for i in range(5) for w_ in ([wire(BLK, bt(i, "a"), bt(i, "-"), d=1.3, ends=("solder", "solder"))] + ([wire(BLK, bt(i, "-"), bt(i+1, "a"), d=1.3, ends=("solder", "solder"))] if i < 4 else []))]]},
+  {"title": "Wire the five buttons", "note": "Solder a jumper lead to each button's other switch pin, and push its plug on the button board.\nSET UP to GP2, START to GP3, PAUSE to GP4, RESET to GP5, RELEASE to GP6.\nWith its pins up, the names are printed beside them.", "wires": [wire(YEL, bt(i, "b"), gp(n), d=1.3, ends=("solder", "plug")) for i, n in enumerate((4, 5, 6, 7, 9))]},
+  {"title": "Wire the five lights", "note": "Solder a 220 ohm resistor to each light's + pin, then a jumper lead to the resistor. Cover both joints with heat-shrink.\nSET UP to GP10, START to GP11, PAUSE to GP12, RESET to GP13, RELEASE to GP14.\nThese pins carry 3.3 V. Never let 12 V touch this board: it would also reach the computer.", "wires": [wire(WHT, bt(i, "+"), gp(n), d=1.3, ends=("solder", "plug")) for i, n in enumerate((14, 15, 16, 17, 19))]},
+  {"title": "Check it with the power off", "note": "Pull every wire gently.\nWith the multimeter on beep: no beep between the red-taped and black connectors, between + and - on either adapter, or between the button board's GND and anything red.\nAcross the switch's supply and load blades: a beep when on, none when off.", "show": ["switch", "adapters", "minus", "switched_12v", "pico"]},
+  {"title": "First power, with no servos", "note": "Leave the USB leads off. Switch off, then plug in the supply. Nothing should light.\nSwitch on: the switch lights.\nMeasure 12 V on the first adapter, and 6.0 V on the second, with + and - the right way round.\nSwitch off: its light goes out and both adapters fall to 0 V.\nIf anything differs, unplug it and stop here.", "show": ["switch", "adapters"]},
   {"title": "Make the four servo lines", "note": "Unplug the supply.\nCut a servo lead in half and solder 3-core cable between the halves. Cover each joint with heat-shrink.\nJoin each pin to the same pin at the other end. Check with the multimeter, and don't trust the colors.\nBig line: shoulder, then elbow. Small line: lift, then grip. Label both ends of each.", "show": ["adapters"]},
   {"title": "Plug in the ivory arm's lines", "note": "The lines run under the base board from the hole below the arm.\nBig line to the 12 V adapter. Small line to the 6 V adapter.\nMatch the three letters on the plug's side to those on the board.\nIf a board has only one free socket, chain the arms' lines together.", "moves": [{"add": "table", "on": "console", "from": "+x"}, {"add": [*[f"board_{s}_{n}" for s in ("ivory", "red") for n in ("left", "right")], "tiles", "trays", "square_magnets", "tray_magnets"], "on": "table", "from": "+z", "by": "press"}, {"add": [f"{s}_{n}" for s in ("ivory", "red") for n in ("king","queen","rook","bishop","knight","pawn")] + ["ivory_magnets", "red_magnets"], "on": "board_ivory_left", "from": "+z", "by": "press"}, {"add": "ivory_arm", "on": "table", "from": "+z"}, {"add": [*[f"washers[{i}]" for i in range(0, 4)], *[f"nuts[{i}]" for i in range(0, 4)]], "on": "table", "from": "-z"}, {"add": "feet", "on": "table", "from": "-z"}], "wires": [{"color": C3, "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -227.6, -36], "via": [[-14, -224, -38.5], [-20, -170, -36.5], [-150, -60, -36], [-215, -29, -33.5], [-241.5, -29, -33], [-241.5, -34, -16]], "to": port(0, 0)}, {"color": [ORG, BLK, WHT], "d": 1.3, "ends": ["attached", "plug"], "from": [-12.5, -222.4, -36], "via": [[-12, -218, -38.5], [-10, -170, -36.5], [-150, -50, -36], [-215, -23, -33.5], [-241, -23, -33]], "to": port(1, 0)}]},
   {"title": "Plug in the red arm's lines", "note": "The same again, through the other opening.\nHold the cables to the board with adhesive clips, clear of the feet.", "moves": [{"add": "red_arm", "on": "table", "from": "+z"}, {"add": [*[f"washers[{i}]" for i in range(4, 8)], *[f"nuts[{i}]" for i in range(4, 8)]], "on": "table", "from": "-z"}], "wires": [{"color": C3, "d": 1.3, "ends": ["attached", "plug"], "from": [12.5, 227.6, -36], "via": [[11, 224, -38.5], [-4, 170, -36.5], [-150, 50, -36], [-215, 23, -33.5], [-241, 23, -33]], "to": port(0, 1)}, {"color": [ORG, BLK, WHT], "d": 1.3, "ends": ["attached", "plug"], "from": [12.5, 222.4, -36], "via": [[10, 218, -38.5], [-14, 170, -36.5], [-150, 60, -36], [-215, 29, -33.5], [-241, 29, -33]], "to": port(1, 1)}]},
-  {"title": "Connect the computer", "note": "On each adapter, move the little jumper cap to B, for USB.\nOne USB-C lead from each goes out of the back slot to the computer.", "wires": [{"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[0]", -21, -8, 6], "to": [-259, 135, -8]}, {"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[1]", -21, -8, 6], "to": [-254, 135, -8]}]},
-  {"title": "Test one arm, then stop it", "note": "Keep hands clear. Every servo needs its own number first, set in Build it.\nPlug in and check that the maker's software finds servos 1 to 4 on each adapter.\nPress stop: both arms must go limp.\nThe supply gives 6 A and one jammed big servo can take 2.7 A, so the program must limit their torque.", "show": ["stop_button", "lamp"]},
-  {"title": "Close the lid", "note": "Fold the wires in, away from the relay and converter.\nFour M3 x 8 screws.", "moves": [{"add": "console_lid", "on": "console", "from": "+z"}, {"add": "lid_screws", "on": "console_lid", "from": "+z", "by": "screw"}]}]})
+  {"title": "Connect the computer", "note": "On each adapter, move the little jumper cap to B, for USB.\nOne USB-C lead from each goes out of the back slot to the computer, and so does the button board's micro-USB lead.\nIf the computer has too few ports, use a small USB hub.\nThen run the panel test in the software guide: it lights one button after the other.", "wires": [{"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["pico", 0, 27, 1.4], "via": [[-303, 10, -30], [-284, 60, -14], [-267, 88, -8]], "to": [-267, 135, -8]}, {"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[0]", -21, -8, 6], "to": [-259, 135, -8]}, {"color": ["#3c4047"], "d": 4, "ends": ["plug", "attached"], "from": ["adapters[1]", -21, -8, 6], "to": [-251, 135, -8]}]},
+  {"title": "Test one arm, then switch it off", "note": "Keep hands clear. Every servo needs its own number first, set in Build it.\nPlug in and check that the maker's software finds servos 1 to 4 on each adapter.\nSwitch off: both arms must go limp.\nThe supply gives 6 A and one jammed big servo can take 2.7 A, so the program must limit their torque.", "show": ["switch"]},
+  {"title": "Close the lid", "note": "Fold the wires in, away from the converter.\nFour M3 x 8 screws.", "moves": [{"add": "console_lid", "on": "console", "from": "+z"}, {"add": "lid_screws", "on": "console_lid", "from": "+z", "by": "screw"}]}]})
 
 # ---------------------------------------------------------------- Arm details: what is inside, and how big
 def wp(body, p):
@@ -1349,7 +1382,7 @@ GUESS = "orange"
 PRINTED = ["column","upper","forearm","head","elbow_cap","gear_cover","face_plate","gripper_cover","rack_guard","hub","inlay","plug","servo_plate","joint_cover","finger_a","finger_b","pinion","servo_prop","spacer_shoulder","spacer_elbow","rail","carriage"]
 SCREWS = ["bolts","arm_screws","horn_screws","rail_screws","cap_screws","carriage_screws","flat_screws","axle","servo_screws","small_screws","middle_screws"]
 BIGL, SMALLL = ["line_big_in","line_big_1","line_big_2"], ["line_small_1","line_small_2","line_small_3","lead_lift","lead_grip_1","lead_grip_2","lead_grip_3"]
-OTHERS = ["red_arm","table","board_ivory_left","board_ivory_right","board_red_left","board_red_right","tiles","trays","square_magnets","tray_magnets","ivory_magnets","red_magnets","console","console_lid","buck","relay","lamp","fuse","socket","live_12v","switched_12v","minus","adapters","feet","lid_screws","stop_button"] + [f"{s_}_{n}" for s_ in ("ivory","red") for n in prof] + [f"{n}[{i}]" for n in ("washers","nuts") for i in range(4, 8)]
+OTHERS = ["red_arm","table","board_ivory_left","board_ivory_right","board_red_left","board_red_right","tiles","trays","square_magnets","tray_magnets","ivory_magnets","red_magnets","console","console_lid","buck","pico","switch","fuse","socket","switched_12v","minus","adapters","feet","lid_screws",*BTNS] + [f"{s_}_{n}" for s_ in ("ivory","red") for n in prof] + [f"{n}[{i}]" for n in ("washers","nuts") for i in range(4, 8)]
 def look_(body, v):   # a viewing direction, in a link's own axes
     a_, b_ = wp(body, v), wp(body, (0, 0, 0)); f_ = lambda q: float(q.split()[0]); return [round(f_(p) - f_(q), 3) for p, q in zip(a_, b_)]
 g = True; WIDE = [0.35, -1, 0.45]
