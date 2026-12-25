@@ -3,7 +3,7 @@
 Everything to buy for both arms, the board and the console. Printed parts are in the [README](README.md#print-it).
 
 Before you order everything, buy one ST3215 and one SC09 and [try them in the prints](assembly.md#check-one-servo-against-the-prints).
-A rough total is about $370 including filament. Prices were not checked shop by shop.
+A rough total is about $345 including filament. Prices were not checked shop by shop.
 
 ## Motors and electronics
 
@@ -34,17 +34,17 @@ How it all connects is in [the wiring guide](wiring.md).
 | Part | Count | Notes |
 |------|-------|-------|
 | Bearing 6805-2RS, 25 x 37 x 7 mm | 8 | |
-| MGN9 linear rail, 100 mm | 2 | |
-| MGN9C carriage | 2 | Keep it on the rail, or its balls fall out |
+
+The lift's rail and carriage are printed. If they don't slide well in [the first test](assembly.md#test-the-lift-slide), buy two 100 mm MGN9 rails with MGN9C carriages instead, about $10 to $20 each, plus eight M3 x 8 socket screws. They fit the same holes, so nothing else needs printing again. The printed slide has some play, estimated at up to 0.5 mm at the fingertips. Keep a bought carriage on its rail, or its balls fall out.
 
 ## Screws
 
 | Part | Count | Where |
 |------|-------|-------|
 | M3 x 8 **countersunk** (ISO 10642) | 26 | 11 per arm, 4 in the console lid |
-| M3 x 8 socket | 16 | 8 for the rail carriages, 8 for the elbow caps |
+| M3 x 8 socket | 8 | Elbow caps |
 | M3 x 10 socket | 10 | Rails |
-| M3 x 12 socket | 16 | Big servos' horns |
+| M3 x 12 socket | 24 | 16 for the big servos' horns, 8 for the lift carriages |
 | M4 x 16 socket | 2 | Axle of each arm's second finger |
 | M4 x 20 socket | 8 | Arm to hub |
 | M5 x 35 socket, with nut and washers | 8 | Columns to the base |
@@ -73,9 +73,9 @@ If your part differs, change the design before you print. **Estimates** are not 
 |------|----------------|-----------|
 | ST3215 | Case 45.22 x 24.72 x 35 mm, shaft 10.11 mm from the end, horn 19.95 mm across ([Waveshare](https://docs.waveshare.com/ST3215_Servo)) | Horn's face 1.1 mm above the case, place of the two sockets, depth of the screw holes |
 | SC09 | Case 23.2 x 12.1 x 25.25 mm, shaft 3.95 mm across, M2 x 4 screw ([Feetech](https://files.seeedstudio.com/products/Feetech/SCS0009-Specifications.pdf), [Waveshare](https://www.waveshare.com/wiki/SC09_Servo)) | Ears 32.2 mm wide in all, place of the shaft, size of the horn, where the lead comes out |
-| MGN9 rail and MGN9C carriage | Every size, from [HIWIN's catalog](https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf). Other makers may differ a little | |
+| MGN9 rail and MGN9C carriage, only if you buy them | Every size, from [HIWIN's catalog](https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf). Other makers may differ a little | |
 | 6805-2RS bearing | 25 x 37 x 7 mm | |
 | Servo plug, Molex 5264, 3 pins | 9.9 x 3.9 mm ([RS](https://uk.rs-online.com/web/p/wire-housings-plugs/7979105)) | Stands 6 mm out of the socket |
 | Cables | | Every path and length. Real cable is stiffer than drawn |
 
-Each arm has 57 screws, nuts and washers, 20 printed parts, 3 plugs and 3 solder joints.
+Each arm has 57 screws, nuts and washers, 22 printed parts, 3 plugs and 3 solder joints.

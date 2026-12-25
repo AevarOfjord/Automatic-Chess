@@ -19,6 +19,13 @@ Mains and motor power: have someone who knows electronics check the wiring befor
 
 ## Before you start
 
+### Test the lift slide
+
+Print [`print/00_lift_slide_test.3mf`](print/00_lift_slide_test.3mf): one rail, and three carriages marked with one, two and three dots. Their gaps are 0.10, 0.15 and 0.20 mm.  
+With a trace of grease, slide each one 100 times. Keep the tightest that still slides freely.  
+You can use that carriage and the rail on the first arm. For the second, print the same carriage once more. The brass plates and `stl/carriage.stl` have the 0.15 mm gap.  
+If none runs well, buy two 100 mm MGN9 rails with MGN9C carriages. They fit the same holes.
+
 ### Check one servo against the prints
 
 Print one elbow cap, one servo plate and the hub first.  
@@ -131,13 +138,15 @@ Feed its lead out through the back.
 
 ### 14. Screw the rail to the forearm
 
-Five M3 x 10 screws, straight into the printed tower.  
-Keep the carriage on the rail. Its balls fall out if it slides off.
+Five M3 x 10 screws, straight into the printed tower. Their heads must sit below the rail's top.  
+Grease the rail lightly.
 
 ### 15. Bolt the empty head to the carriage
 
-Four M3 x 8 socket screws, through the open front.  
-Slide it up and down: it should run freely.
+Slide the printed carriage onto the rail from above, longer end up.  
+Four M3 x 12 screws, through the open front. They cut their own thread, so stop when they are snug.  
+Slide it up and down: it should run freely.  
+With a bought steel carriage, use M3 x 8 screws instead.
 
 ### 16. Fit the grip servo
 

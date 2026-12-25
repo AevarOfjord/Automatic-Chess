@@ -231,7 +231,7 @@ FP = [(-14.5, 91.3), (15.5, 91.3), (15.5, 56.5), (0.5, 56.5)]
 CH = [(-7.5, 76), (-7.5, 86), (7.5, 76), (7.5, 86)]
 P2 = lambda l: "[" + ", ".join(f"[{a:g}, {b:g}]" for a, b in l) + "]"
 printed("head", "Lift head", f'''
-  // Bolts to the carriage with four M3 x 8 screws, reached from the front
+  // Bolts to the carriage with four M3 x 12 screws, reached from the front
   sketch plate_plan on yz(-40) {{ plate = rect(38, 41, center: [0, 80.5], corner: 4) }}
   plate = extrude(plate_plan, 6)
   sketch box_plan on yz(-35) {{ box = rect(36.5, 42.5, center: [0.75, 74.25], corner: 4) }}
@@ -503,37 +503,34 @@ part "{t}" {{
 spacer("spacer_shoulder", "Shoulder spacer", 32, 36.8, 17); spacer("spacer_elbow", "Elbow spacer", 32, 36.8, 7)
 w("rail.part.txt", f'''
 partdown 2
-part "Rail MGN9, 100 mm" {{
-  material "1018 steel"
-  color "#c9ced6"
-  bought
-  designation "MGN9 rail, 100 mm"
-  // 9 x 6.5 mm, a screw every 20 mm, from the maker's catalog
-  sketch plan on yz {{ section = rect(9, 6.5, center: [0, 3.25]) - rect(1.2, 1.8, center: [4.5, 3.6]) - rect(1.2, 1.8, center: [-4.5, 3.6]) }}
+part "Lift rail" {{
+  material "PETG"
+  color "{BR}"
+  made by print(walls: 4, infill: 100)
+  // Takes the screws of a 100 mm MGN9 steel rail, so that a bought one fits in its place
+  sketch plan on yz {{ section = polygon([[-3.2, 0], [3.2, 0], [3.2, 2.5], [4.7, 4], [4.7, 7], [-4.7, 7], [-4.7, 4], [-3.2, 2.5]]) }}
   bar = extrude(plan, 100)
-  ends = chamfer(edges(bar.top, bar.sides), 0.4)
+  ends = chamfer(edges(bar.top, bar.sides), 0.6)
   screws = hole(bar.top, at: row(from: [10, 0], to: [90, 0], count: 5), d: 3.5, counterbore_d: 6, counterbore_depth: 3.5)
-{F("seat", "[0, 0, 0]")}{FS("screw", [f"[{x}, 0, 3]" for x in (10, 30, 50, 70, 90)])}}}''')
+{F("seat", "[0, 0, 0]")}{FS("screw", [f"[{x}, 0, 3.5]" for x in (10, 30, 50, 70, 90)])}{F("print_bed", "[50, 0, 0]", "[0, 0, -1]")}}}''')
 w("carriage.part.txt", f'''
 partdown 2
-part "Carriage MGN9C" {{
-  material "1018 steel"
-  color "#9da4ae"
-  bought
-  designation "MGN9C carriage"
-  // From the maker's catalog: 20 wide, 28.9 long, 10 over the rail's foot. Four M3 holes, 15 x 10 mm, 3 deep
-  // Its x runs along the rail, and z = 0 is the face that the head bolts to
-  sketch plan on yz(-9.45) {{ section = rect(20, 7.8, center: [0, -3.9], corner: 0.6) - rect(9.6, 5.4, center: [0, -5.9]) }}
-  block = extrude(plan, 18.9)
-  sketch caps_plan on yz(-14.45) {{ end_a = rect(19, 7.2, center: [0, -4.1], corner: 1) - rect(9.6, 5.4, center: [0, -5.9]) }}
-  end_a = extrude(caps_plan, 5)
-  sketch caps_b_plan on yz(9.45) {{ end_b = rect(19, 7.2, center: [0, -4.1], corner: 1) - rect(9.6, 5.4, center: [0, -5.9]) }}
-  end_b = extrude(caps_b_plan, 5)
-  color end_a "#2f7a4a"
-  color end_b "#2f7a4a"
-  sketch taps_plan on xy {{ taps = repeat(circle(d: 2.5), at: [[-5, -7.5], [-5, 7.5], [5, -7.5], [5, 7.5]]) }}
-  taps = cut(taps_plan, depth: 3)
-{F("seat", "[0, 0, 0]")}}}''')
+part "Lift carriage" {{
+  // The tightest gap that still slides freely, from the test print
+  param gap: length = 0.15 in 0.05..0.3 "Gap on each side"
+  material "PETG"
+  color "{BR}"
+  made by print(walls: 4, infill: 100)
+  // Has the four screws and the height of an MGN9C steel carriage, so that a bought one fits in its place. It is 15 mm longer, to rock less
+  // Its x runs up the rail, and z = 0 is the face that the head bolts to
+  sketch plan on yz(-18.5) {{
+    section = rect(20, 7.8, center: [0, -3.9], corner: 0.8) - polygon([[-3.2 - gap, -8], [3.2 + gap, -8], [3.2 + gap, -7.5 - 0.414*gap], [4.7 + gap, -6 - 0.414*gap], [4.7 + gap, -3 + gap], [-4.7 - gap, -3 + gap], [-4.7 - gap, -6 - 0.414*gap], [-3.2 - gap, -7.5 - 0.414*gap]])
+  }}
+  block = extrude(plan, 44)
+  // Four M3 x 12 screws cut their own thread here
+  sketch taps_plan on xy {{ taps = repeat(circle(d: 2.6), at: [[-5, -7.5], [-5, 7.5], [5, -7.5], [5, 7.5]]) }}
+  taps = cut(taps_plan, depth: 7.8)
+{F("seat", "[0, 0, 0]")}{F("print_bed", "[3.5, 0, 0]")}}}''')
 def bolt(n, t, d, l, hd, hh, key):
     w(n + ".part.txt", f'''
 partdown 2
@@ -790,7 +787,7 @@ assembly "{col} arm" {{
   use middle_screws = part("horn_screw.part", copies: 2)
   use arm_screws = part("m4x20.part", copies: 4)
   use cap_screws = part("m3x8.part", copies: 4)
-  use carriage_screws = part("m3x8.part", copies: 4)
+  use carriage_screws = part("m3x12.part", copies: 4)
   use small_screws = part("m2x4.part", copies: 2)
   use plugs = part("plug_3pin.part", copies: 3)
   use splices = part("splice.part", copies: 3)
@@ -1203,10 +1200,10 @@ def add(names, on, frm, **k): return {"add": [A_+n for n in names] if isinstance
 sc = lambda *i: [f"flat_screws[{j}]" for j in i]
 w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put together both arms, the board and the console", "show": "build", "format": "3.155",
  "buy": [
-  {"name": "{material} filament", "parts": ["column.part","upper.part","forearm.part","head.part","elbow_cap.part","gear_cover.part","face_plate.part","gripper_cover.part","rack_guard.part","column_red.part","upper_red.part","forearm_red.part","head_red.part","elbow_cap_red.part","gear_cover_red.part","face_plate_red.part","gripper_cover_red.part","rack_guard_red.part","hub.part","inlay.part","plug.part","servo_plate.part","joint_cover.part","finger_a.part","finger_b.part","pinion.part","servo_prop.part","spacer_shoulder.part","spacer_elbow.part","console.part","console_lid.part","tray.part","tile.part","board_ivory_left.part","board_ivory_right.part","board_red_left.part","board_red_right.part"] + [f"{n}_{s}.part" for s in ("ivory","red") for n in prof], "note": "About {grams as mass} in all. Six colors: ivory, red, brass, dark brown, cream and dark green", "inputs": ["material = PETG"]},
+  {"name": "{material} filament", "parts": ["column.part","upper.part","forearm.part","head.part","elbow_cap.part","gear_cover.part","face_plate.part","gripper_cover.part","rack_guard.part","column_red.part","upper_red.part","forearm_red.part","head_red.part","elbow_cap_red.part","gear_cover_red.part","face_plate_red.part","gripper_cover_red.part","rack_guard_red.part","hub.part","inlay.part","plug.part","servo_plate.part","joint_cover.part","finger_a.part","finger_b.part","pinion.part","servo_prop.part","rail.part","carriage.part","spacer_shoulder.part","spacer_elbow.part","console.part","console_lid.part","tray.part","tile.part","board_ivory_left.part","board_ivory_right.part","board_red_left.part","board_red_right.part"] + [f"{n}_{s}.part" for s in ("ivory","red") for n in prof], "note": "About {grams as mass} in all. Six colors: ivory, red, brass, dark brown, cream and dark green", "inputs": ["material = PETG"]},
   {"name": "18 mm birch plywood, 480 x 610 mm or larger", "parts": ["table.part"], "count": 1},
   {"name": "Dark green paint or stain, and clear varnish"},
-  {"name": "M3 x 8 socket screws", "count": 16, "note": "Eight for the rail carriages, eight for the elbow caps"},
+  {"name": "M3 x 8 socket screws, for the elbow caps", "count": 8},
   {"name": "M2 x 8 self-tapping screws, for the big servos", "count": 8},
   {"name": "4 x 16 mm countersunk wood screws", "count": 11, "note": "Eight for the board, three for the console"},
   {"name": "12 V, 6 A power supply with a 5.5 x 2.1 mm plug", "count": 1},
@@ -1220,6 +1217,7 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
  "inputs": ["table.thick = 18 mm"],
  "flexible": [f"{a}_arm.{n}" for a in ("ivory", "red") for n in (*CABLES, "lead_loop", "hose_shoulder", "hose_elbow")],
  "before": [
+  {"title": "Test the lift slide", "note": "Print the lift slide's test plate: one rail, and three carriages marked with one, two and three dots. Their gaps are 0.10, 0.15 and 0.20 mm.\nWith a trace of grease, slide each one 100 times. Keep the tightest that still slides freely, and set its gap in the Lift carriage before you print the rest.\nIf none runs well, buy two 100 mm MGN9 rails with MGN9C carriages. They fit the same holes."},
   {"title": "Check one servo against the prints", "note": "Print one elbow cap, one servo plate and the hub first.\nTry each on its servo. The big servo should slide in by hand, and its horn's four holes should meet the hub's.\nIf they don't, measure the servo and change the design before you print the rest."},
   {"title": "Number the servos and center them", "note": "Connect one servo at a time to a servo adapter and use the maker's software.\nBig servos take 12 V. Small servos take 6 V, never 12 V.\nBig servos: ivory shoulder 1, ivory elbow 2, red shoulder 3, red elbow 4.\nSmall servos: ivory lift 1, ivory grip 2, red lift 3, red grip 4.\nMove each to the middle of its travel, and label it."},
   {"title": "Glue on the small servos' horns", "note": "Unscrew the round white horns from the four small servos.\nEpoxy one into the recess of each driven finger and each lift gear, and let it set.\nKeep the glue out of the toothed middle."}],
@@ -1241,8 +1239,8 @@ w_json("build_it.tab.txt", {"title": "Build it", "about": "Print, buy and put to
   {"title": "Fit the elbow servo", "note": "Drop a big servo into the upper arm, shaft down.\nFrom below, drive two M2 x 8 screws into it, then push on its horn.", "moves": [add("servo_elbow", "upper", "+z"), add("horn_elbow", "servo_elbow", "-z", by="press"), add(["servo_screws[2]", "servo_screws[3]"], "upper", "-z", by="screw")]},
   {"title": "Press in the elbow bearings", "note": "From below: bearing, spacer, bearing.", "moves": [add("bearings_elbow[0]", "upper", "-z", by="press"), add("spacer_elbow", "upper", "-z"), add("bearings_elbow[1]", "upper", "-z", by="press")]},
   {"title": "Mount the lift servo", "note": "Slide in a small servo and hold it with the brass plate and two M3 x 8 screws.\nFeed its lead out through the back.", "moves": [add("servo_lift", "forearm", FY), add("servo_plate", "forearm", FY, by="press"), add(sc(4, 5), "servo_plate", FY, by="screw")]},
-  {"title": "Screw the rail to the forearm", "note": "Five M3 x 10 screws, straight into the printed tower.\nKeep the carriage on the rail. Its balls fall out if it slides off.", "moves": [add("rail", "forearm", FX), *[add(f"rail_screws[{i}]", "rail", FX, by="screw") for i in range(5)]]},
-  {"title": "Bolt the empty head to the carriage", "note": "Four M3 x 8 socket screws, through the open front.\nSlide it up and down: it should run freely.", "moves": [add("carriage", "rail", FX), add("head", "carriage", FX), add("carriage_screws", "head", FX, by="screw")]},
+  {"title": "Screw the rail to the forearm", "note": "Five M3 x 10 screws, straight into the printed tower. Their heads must sit below the rail's top.\nGrease the rail lightly.", "moves": [add("rail", "forearm", FX), *[add(f"rail_screws[{i}]", "rail", FX, by="screw") for i in range(5)]]},
+  {"title": "Bolt the empty head to the carriage", "note": "Slide the printed carriage onto the rail from above, longer end up.\nFour M3 x 12 screws, through the open front. They cut their own thread, so stop when they are snug.\nSlide it up and down: it should run freely.\nWith a bought steel carriage, use M3 x 8 screws instead.", "moves": [add("carriage", "rail", "+z"), add("head", "carriage", FX), add("carriage_screws", "head", FX, by="screw")]},
   {"title": "Fit the grip servo", "note": "Slide the other small servo into the head.\nHold it with the face plate and two M3 x 8 screws, in the lower holes. The upper two stay empty for now.", "moves": [add("servo_grip", "head", FX), add("face_plate", "head", FX, by="press"), add(sc(2, 3), "face_plate", FX, by="screw")]},
   {"title": "Add the two fingers", "note": "Finger A goes on the servo, by its glued-in horn and the servo's own small screw. Finger B turns on the M4 x 16 screw.\nMesh the teeth so that the tips close together.\nTighten the M4 screw, then back it off until the finger moves freely.", "moves": [add(["horn_grip", "finger_a"], "head", FX), add("small_screws[1]", "finger_a", FX, by="screw"), add("finger_b", "head", FX), add("axle", "finger_b", FX, by="screw")]},
   {"title": "Close the gripper", "note": "Open and shut the fingers by hand first. They should move freely.\nPut the cover over the gears. Two M3 x 8 screws go down the holes in its brow.", "moves": [add("gripper_cover", "face_plate", FX), add(sc(0, 1), "gripper_cover", FX, by="screw")]},
@@ -1313,7 +1311,7 @@ def row_(name, value, parts, note, look="home", marks=(), color=None, extra=(), 
     if color: d_["color"] = color
     return {**d_, **k}
 GUESS = "orange"
-PRINTED = ["column","upper","forearm","head","elbow_cap","gear_cover","face_plate","gripper_cover","rack_guard","hub","inlay","plug","servo_plate","joint_cover","finger_a","finger_b","pinion","servo_prop","spacer_shoulder","spacer_elbow"]
+PRINTED = ["column","upper","forearm","head","elbow_cap","gear_cover","face_plate","gripper_cover","rack_guard","hub","inlay","plug","servo_plate","joint_cover","finger_a","finger_b","pinion","servo_prop","spacer_shoulder","spacer_elbow","rail","carriage"]
 SCREWS = ["bolts","arm_screws","horn_screws","rail_screws","cap_screws","carriage_screws","flat_screws","axle","servo_screws","small_screws","middle_screws"]
 BIGL, SMALLL = ["line_big_in","line_big_1","line_big_2"], ["line_small_1","line_small_2","line_small_3","lead_lift","lead_grip_1","lead_grip_2","lead_grip_3"]
 OTHERS = ["red_arm","table","board_ivory_left","board_ivory_right","board_red_left","board_red_right","tiles","trays","console","console_lid","buck","relay","lamp","fuse","socket","live_12v","switched_12v","minus","adapters","feet","lid_screws","stop_button"] + [f"{s_}_{n}" for s_ in ("ivory","red") for n in prof] + [f"{n}[{i}]" for n in ("washers","nuts") for i in range(4, 8)]
@@ -1336,12 +1334,12 @@ w_json("details.tab.txt", {"title": "Arm details", "about": "Every part inside o
   row_("6805-2RS bearings", "4", ["bearings_shoulder", "bearings_elbow"], "The two in each joint are held apart by a printed ring.", [-0.5, -1, 0.35],
        [mk("S", (-18.5, -21, 91), (18.5, -21, 91), d=0), mk("S", (-12.5, 0, 91), (12.5, 0, 91), d=0), mk("S", (-22, 0, 58), (-22, 0, 65), d=0), mk("S", (22, 0, 58), (22, 0, 82), d=0),
         mk("U", (L+22, 0, 100), (L+22, 0, 114), d=0)], "green"),
-  row_("Rail and carriage", "MGN9, MGN9C", ["rail", "carriage"], "Sizes from the maker's catalog. The rail is 100 mm long, with a screw every 20 mm.", look_("F", (1, -0.8, 0.4)),
-       [mk("F", (L-49, -8, 62), (L-49, -8, 162), d=0), mk("F", (L-49, -4.5, 165), (L-49, 4.5, 165), d=0), mk("F", (L-56, 7, 165), (L-49.5, 7, 165)), mk("F", (L-49.5, 7, 72), (L-49.5, 7, 92), d=0),
-        mk("H", (-42, 13, 66.55), (-42, 13, 95.45)), mk("H", (-42, -10, 63), (-42, 10, 63), d=0)], "#6fb7c9"),
+  row_("Lift slide", "printed", ["rail", "carriage"], "A bought MGN9 steel rail with an MGN9C carriage fits the same screws. Try the test print first, since nobody has worn one in yet.", look_("F", (1, -0.8, 0.4)),
+       [mk("F", (L-49, -8, 62), (L-49, -8, 162), d=0), mk("F", (L-49, -4.7, 165), (L-49, 4.7, 165)), mk("F", (L-56, 7, 165), (L-49, 7, 165), d=0), mk("F", (L-49.5, 7, 72), (L-49.5, 7, 92), d=0),
+        mk("H", (-42, 13, 62.5), (-42, 13, 106.5), d=0), mk("H", (-42, -10, 63), (-42, 10, 63), d=0)], "#6fb7c9"),
   row_("Screws, nuts, washers", "{parts.count:0}", SCREWS, "Threads are drawn plain, at full diameter. The nuts and washers sit under the base board, which is hidden here.", WIDE,
        [tx("S", (-36.8, -36.8, 4), "M5 x 35, nut, washer"), tx("U", (14.1, -14.1, 118), "M4 x 20"), tx("S", (5, -5, 69), "M3 x 12"), tx("U", (L+5, -5, 108), "M3 x 12"), tx("F", (L-50, 0, 152), "M3 x 10"), tx("U", (L+7, -16.6, 176), "M3 x 8"),
-        tx("H", (-31, -7.5, 88), "M3 x 8"), tx("F", (A+7.4, -20, 125), "M3 x 8 countersunk"), tx("H", (9, 9, 66), "M4 x 16"), tx("S", (-8.3, -10.2, 60), "M2 x 8"), tx("U", (L-8.3, -10.2, 121), "M2 x 8"), tx("H", (0, -9, 66), "M2 x 4"), tx("S", (0, 0, 58), "M3 x 6")], "#5a6472", extra=[f"{n}[{i}]" for n in ("washers", "nuts") for i in range(4)]),
+        tx("H", (-31, -7.5, 88), "M3 x 12"), tx("F", (A+7.4, -20, 125), "M3 x 8 countersunk"), tx("H", (9, 9, 66), "M4 x 16"), tx("S", (-8.3, -10.2, 60), "M2 x 8"), tx("U", (L-8.3, -10.2, 121), "M2 x 8"), tx("H", (0, -9, 66), "M2 x 4"), tx("S", (0, 0, 58), "M3 x 6")], "#5a6472", extra=[f"{n}[{i}]" for n in ("washers", "nuts") for i in range(4)]),
   row_("Big servos' line", "3 x 0.5 mm2", BIGL, "12 V, minus and signal. From the console to the shoulder servo, then on to the elbow servo.", WIDE, [], "red"),
   row_("Small servos' line", "3 x 0.5 mm2", SMALLL, "6 V, minus and signal. The small servos' own thinner leads are soldered to it in the forearm.", WIDE, [], "#e08a2c"),
   row_("Plugs", "3", ["plugs"], "Molex 5264, 3-pin, 2.5 mm between pins. Their width and depth are the maker's. How far they stand out is an estimate.", look_("U", (-1, 0.8, 0.5)),
