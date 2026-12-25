@@ -13,6 +13,7 @@ Mains and motor power: have someone who knows electronics check the wiring befor
 - Hex keys: 2, 2.5, 3 and 4 mm
 - Small Phillips screwdriver
 - 8 mm wrench
+- Wire stripper, and a crimp tool for blade connectors
 - Soldering iron
 - Multimeter
 
@@ -104,8 +105,8 @@ Three wood screws from below.
 
 ### 10. Tape in the electronics
 
-Two servo adapters, the 6 V converter and the relay. Their places are in [`source/robot.step`](source/robot.step).  
-Set the converter to 6.0 V with a multimeter before you connect anything to it.
+Two servo adapters, the 6 V converter, the relay, the fuse holder and three lever connectors. Their places are in [`source/robot.step`](source/robot.step).  
+The power socket goes in the back panel.
 
 ### 11. Fit the elbow servo
 
@@ -192,31 +193,22 @@ Repeat the arm's steps with the red parts, facing the first arm.
 
 Both clamp in the lid with their own nuts.
 
-### 28. Wire the power
+### 28. Wire it, and test it
 
-Power unplugged. Lid off.  
-12 V socket, then the fuse, then the relay's switch contacts.  
-After the relay: one branch to the big servos' adapter, one through the 6 V converter to the small servos' adapter.  
-The relay's coil runs from the fuse through the stop button's normally closed contact.  
-The lamp goes after the relay, so it is lit only when the arms have power.
+Power unplugged. Follow [the wiring guide](wiring.md) step by step, up to closing the lid.  
+Don't plug any servo in until that guide says so.
 
-### 29. Connect the arms and the computer
-
-Run the four servo lines under the board, in cable clips, and out of the way of the feet.  
-Both arms' big servos join one adapter, and the small ones the other.  
-Plug both adapters into the USB hub.
-
-### 30. Test the stop button first
+### 29. Test the stop button first
 
 Keep hands clear of both arms.  
 Plug in, check that the lamp lights, then press stop: the lamp must go out and both arms must go limp.  
 Don't run the arms until this works. After a stop the program stays stopped until you type `go`.
 
-### 31. Close the lid
+### 30. Close the lid
 
 Four M3 x 8 screws.  
 The arms swing about 60 mm past the ends of the base, so leave that space clear.
 
-### 32. Teach it and test it
+### 31. Teach it and test it
 
 Follow [the software guide](software.md#one-arm), one arm at a time.

@@ -37,7 +37,8 @@ A stop button drops a relay that cuts power to every motor.
 1. [Hardware list](hardware.md): what to buy
 2. [Print it](#print-it): plates and single parts
 3. [Assembly](assembly.md): from the first test print to the stop button test
-4. [Software](software.md): from the first servo to a game
+4. [Wiring](wiring.md): every wire, with the checks before first power
+5. [Software](software.md): from the first servo to a game
 
 ## Print it
 
